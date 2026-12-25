@@ -1229,6 +1229,26 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.textInputPanelNode = ChatTextInputPanelNode(context: context, presentationInterfaceState: chatPresentationInterfaceState, presentationContext: ChatPresentationContext(context: context, backgroundNode: backgroundNode), presentController: { [weak self] controller in
             self?.interfaceInteraction?.presentController(controller, nil)
         })
+        self.textInputPanelNode?.customSecondaryLeftAction = .extreme(isVisible: true, action: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            let alert = UIAlertController(title: "EXTREME — режим", message: nil, preferredStyle: .actionSheet)
+            alert.addAction(UIAlertAction(title: "Normal", style: .default, handler: { [weak self] _ in
+                self?.setEXTREMEMessageMode(.normal)
+            }))
+            alert.addAction(UIAlertAction(title: "CE — Custom Encoding", style: .default, handler: { [weak self] _ in
+                self?.setEXTREMEMessageMode(.customEncoding)
+            }))
+            alert.addAction(UIAlertAction(title: "E — Encryption", style: .default, handler: { [weak self] _ in
+                self?.setEXTREMEMessageMode(.encryption)
+            }))
+            alert.addAction(UIAlertAction(title: "E+CE", style: .default, handler: { [weak self] _ in
+                self?.setEXTREMEMessageMode(.encryptionAndCustomEncoding)
+            }))
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            self.interfaceInteraction?.presentController(alert, nil)
+        })
         self.textInputPanelNode?.mediaItemViewFactory = { items, existing in
             // In-place update: reuse the existing container (surviving photo/video cells keep their bound fetch,
             // no re-flash) across add-more / delete-one; else build a fresh one.
