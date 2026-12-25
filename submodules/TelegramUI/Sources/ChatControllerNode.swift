@@ -208,6 +208,19 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     private var extremeMessageMode: EXTREMEMessageMode = .normal
 
+    private var extremeMessageModeTitle: String {
+        switch self.extremeMessageMode {
+        case .normal:
+            return "Normal"
+        case .customEncoding:
+            return "CE"
+        case .encryption:
+            return "E"
+        case .encryptionAndCustomEncoding:
+            return "E+CE"
+        }
+    }
+
     private func setEXTREMEMessageMode(_ mode: EXTREMEMessageMode) {
         guard self.extremeMessageMode != mode else {
             return
@@ -1233,7 +1246,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             guard let self else {
                 return
             }
-            let alert = UIAlertController(title: "EXTREME — режим", message: nil, preferredStyle: .actionSheet)
+            let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: nil, preferredStyle: .actionSheet)
             alert.addAction(UIAlertAction(title: "Normal", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.normal)
             }))
