@@ -9610,6 +9610,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
 
     func enqueueChatContextResult(_ results: ChatContextResultCollection, _ result: ChatContextResult, hideVia: Bool = false, closeMediaInput: Bool = false, silentPosting: Bool = false, scheduleTime: Int32? = nil, resetTextInputState: Bool = true, postpone: Bool = false) {
+        // Inline bot results use a dedicated engine enqueue path, not sendMessages.
+        guard self.chatDisplayNode.extremeMessageMode == .normal else {
+            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка результата бота в выбранном режиме пока не поддерживается. Действие отменено.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(alert, nil)
+            return
+        }
         if !canSendMessagesToChat(self.presentationInterfaceState) {
             return
         }
