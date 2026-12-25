@@ -527,6 +527,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public var customIsDisabled: Bool = false
     public var customLeftAction: LeftAction?
     public var customSecondaryLeftAction: LeftAction?
+    /// Optional SF Symbol or bundle image name for the EXTREME secondary action.
+    public var customSecondaryLeftActionIconName: String?
     public var customRightAction: RightAction?
     public var customSecondaryRightAction: RightAction?
     public var customSendColor: UIColor?
@@ -2933,7 +2935,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             case let .settings(isVisible, action) where isVisible:
                 secondaryButton = ("Camera/Settings", action)
             case let .extreme(isVisible, action) where isVisible:
-                secondaryButton = ("system:lock.fill", action)
+                secondaryButton = (self.customSecondaryLeftActionIconName ?? "system:lock.fill", action)
             default:
                 break
             }
