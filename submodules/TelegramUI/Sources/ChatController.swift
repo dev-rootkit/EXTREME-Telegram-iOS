@@ -9369,6 +9369,14 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         presentSchedulePickerInOverlay: Bool = false,
         completion: @escaping () -> Void = {}
     ) {
+        // Media uploads have their own enqueue pipeline and do not pass through sendMessages.
+        // Keep the same fail-closed rule at this second shared outgoing boundary.
+        guard self.chatDisplayNode.extremeMessageMode == .normal else {
+            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка медиафайлов в выбранном режиме пока не поддерживается. Файл не отправлен.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(alert, nil)
+            return
+        }
         var animateTransition = true
         if let validLayout = self.chatDisplayNode.validLayout?.0 {
             if validLayout.metrics.widthClass != .compact {
