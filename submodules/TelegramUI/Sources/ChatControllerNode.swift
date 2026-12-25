@@ -1317,6 +1317,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.textInputPanelNode?.sendMessage = { [weak self] in
             if let self, let controller = self.controller {
+                // Block every composer send route (including scheduled and ephemeral commands)
+                // until EXTREME encryption and receive-side decoding are integrated.
+                guard self.extremeMessageMode == .normal else {
+                    let alert = UIAlertController(
+                        title: "EXTREME — \(self.extremeMessageModeTitle)",
+                        message: "Этот режим ещё не подключён к отправке и получению сообщений. Отправка отменена, чтобы не передать текст открыто.",
+                        preferredStyle: .alert
+                    )
+                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                    self.interfaceInteraction?.presentController(alert, nil)
+                    return
+                }
                 if case .scheduledMessages = self.chatPresentationInterfaceState.subject, self.chatPresentationInterfaceState.editMessageState == nil {
                     self.controllerInteraction.scheduleCurrentMessage(nil)
                 } else {
