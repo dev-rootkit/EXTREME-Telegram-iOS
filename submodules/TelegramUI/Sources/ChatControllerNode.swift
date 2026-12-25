@@ -5381,6 +5381,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             guard let self else {
                                 return
                             }
+                            guard self.extremeMessageMode == .normal else {
+                                let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Планирование отменено.", preferredStyle: .alert)
+                                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                                self.interfaceInteraction?.presentController(alert, nil)
+                                return
+                            }
                             let content = chatInputContent(fromDocument: document, media: media, emojiFiles: emojiFiles)
                             self.controller?.updateChatPresentationInterfaceState(animated: true, interactive: true, { state in
                                 return state.updatedInterfaceState { interfaceState in
@@ -5543,6 +5549,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             },
                             schedule: { [weak self] text, params in
                                 guard let self, let controller = self.controller else {
+                                    return
+                                }
+                                guard self.extremeMessageMode == .normal else {
+                                    let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Планирование отменено.", preferredStyle: .alert)
+                                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                                    self.interfaceInteraction?.presentController(alert, nil)
                                     return
                                 }
                                 controller.updateChatPresentationInterfaceState(animated: true, interactive: true, { state in
