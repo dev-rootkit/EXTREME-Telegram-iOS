@@ -197,6 +197,24 @@ private final class PendingSwitchToChatLocation {
 }
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
+    /// Message protection mode selected for the current chat composer.
+    /// This is UI state only; it does not alter outgoing messages yet.
+    enum EXTREMEMessageMode {
+        case normal
+        case customEncoding
+        case encryption
+        case encryptionAndCustomEncoding
+    }
+
+    private var extremeMessageMode: EXTREMEMessageMode = .normal
+
+    private func setEXTREMEMessageMode(_ mode: EXTREMEMessageMode) {
+        guard self.extremeMessageMode != mode else {
+            return
+        }
+        self.extremeMessageMode = mode
+        self.requestLayout(.immediate)
+    }
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
     private var chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
