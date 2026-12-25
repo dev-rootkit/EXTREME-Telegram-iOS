@@ -4254,6 +4254,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 guard let self else {
                                     return
                                 }
+                                guard self.chatDisplayNode.extremeMessageMode == .normal else {
+                                    let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Повторная отправка в защищённом режиме пока недоступна. Действие отменено.", preferredStyle: .alert)
+                                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                                    self.interfaceInteraction?.presentController(alert, nil)
+                                    return
+                                }
                                 let _ = resendMessages(account: self.context.account, messageIds: selectedGroup.map({ $0.id })).startStandalone()
                             })
                             f(self.presentationInterfaceState.sendPaidMessageStars == nil ? .dismissWithoutContent : .default)
@@ -4266,6 +4272,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             if let self {
                                 self.presentPaidMessageAlertIfNeeded(count: Int32(messages.count), alwaysAsk: true, completion: { [weak self] _ in
                                     guard let self else {
+                                        return
+                                    }
+                                    guard self.chatDisplayNode.extremeMessageMode == .normal else {
+                                        let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Повторная отправка в защищённом режиме пока недоступна. Действие отменено.", preferredStyle: .alert)
+                                        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                                        self.interfaceInteraction?.presentController(alert, nil)
                                         return
                                     }
                                     let _ = resendMessages(account: self.context.account, messageIds: messages.map({ $0.id })).startStandalone()
@@ -4630,6 +4642,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             })
         }, sendScheduledMessagesNow: { [weak self] messageIds in
             guard let self else {
+                return
+            }
+            guard self.chatDisplayNode.extremeMessageMode == .normal else {
+                let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка запланированных сообщений в защищённом режиме пока недоступна. Действие отменено.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                self.interfaceInteraction?.presentController(alert, nil)
                 return
             }
             guard !self.presentAccountFrozenInfoIfNeeded(delay: true) else {
