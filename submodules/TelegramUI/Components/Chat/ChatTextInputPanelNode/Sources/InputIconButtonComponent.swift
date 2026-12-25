@@ -72,7 +72,7 @@ final class InputIconButtonComponent: Component {
         
         func update(component: InputIconButtonComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
             if self.component?.name != component.name {
-                self.iconView.image = UIImage(bundleImageName: component.name)?.withRenderingMode(.alwaysTemplate)
+                self.iconView.image = (component.name.hasPrefix("system:") ? UIImage(systemName: String(component.name.dropFirst("system:".count))) : UIImage(bundleImageName: component.name))?.withRenderingMode(.alwaysTemplate)
             }
             
             self.iconView.tintColor = component.theme.chat.inputPanel.panelControlColor
