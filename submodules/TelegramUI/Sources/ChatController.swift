@@ -9220,6 +9220,14 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
     
     func sendMessages(_ messages: [EnqueueMessage], media: Bool = false, postpone: Bool = false, commit: Bool = false, presentSchedulePickerInOverlay: Bool = false) {
+        // Central fail-closed boundary: every ordinary EnqueueMessage send path,
+        // including media, stickers, forwarding and scheduled sends, passes here.
+        guard self.chatDisplayNode.extremeMessageMode == .normal else {
+            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Сообщение не отправлено.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(alert, nil)
+            return
+        }
         if case let .customChatContents(customChatContents) = self.subject {
             customChatContents.enqueueMessages(messages: messages)
             return
