@@ -2533,6 +2533,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         }, sendCurrentMessage: { [weak self] silentPosting, messageEffect in
             if let self {
+                guard self.chatDisplayNode.extremeMessageMode == .normal else {
+                    let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Отправка отменена.", preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                    self.interfaceInteraction?.presentController(alert, nil)
+                    return
+                }
                 if let _ = self.presentationInterfaceState.interfaceState.mediaDraftState {
                     self.sendMediaRecording(silentPosting: silentPosting, messageEffect: messageEffect)
                 } else {
@@ -2550,6 +2556,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         }, sendMessage: { [weak self] text, sourceMessageId in
             guard let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState) else {
+                return
+            }
+            guard strongSelf.chatDisplayNode.extremeMessageMode == .normal else {
+                let alert = UIAlertController(title: "EXTREME — \(strongSelf.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Отправка отменена.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                strongSelf.interfaceInteraction?.presentController(alert, nil)
                 return
             }
             
@@ -4582,6 +4594,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         }, scheduleCurrentMessage: { [weak self] params in
             guard let self else {
+                return
+            }
+            guard self.chatDisplayNode.extremeMessageMode == .normal else {
+                let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Планирование отменено.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                self.interfaceInteraction?.presentController(alert, nil)
                 return
             }
             guard !self.presentAccountFrozenInfoIfNeeded(delay: true) else {
