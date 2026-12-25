@@ -206,9 +206,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         case encryptionAndCustomEncoding
     }
 
-    private var extremeMessageMode: EXTREMEMessageMode = .normal
+    var extremeMessageMode: EXTREMEMessageMode = .normal
 
-    private var extremeMessageModeTitle: String {
+    var extremeMessageModeTitle: String {
         switch self.extremeMessageMode {
         case .normal:
             return "Normal"
