@@ -3147,8 +3147,15 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             case .empty, .toggleExpanded(false, _, _):
                 textFieldInsets.left = 8.0
                 
-                if let customSecondaryLeftAction = self.customSecondaryLeftAction, ( { if case let .settings(isVisible, _) = customSecondaryLeftAction { return isVisible }; if case let .extreme(isVisible, _) = customSecondaryLeftAction { return isVisible }; return false } )() {
-                    textFieldInsets.left += 46.0
+                if let customSecondaryLeftAction = self.customSecondaryLeftAction {
+                    switch customSecondaryLeftAction {
+                    case let .settings(isVisible, _), let .extreme(isVisible, _):
+                        if isVisible {
+                            textFieldInsets.left += 46.0
+                        }
+                    default:
+                        break
+                    }
                 }
                 voiceDraftFieldInsets.left = textFieldInsets.left
             default:
