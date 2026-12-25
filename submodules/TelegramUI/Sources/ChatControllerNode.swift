@@ -226,6 +226,16 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             return
         }
         self.extremeMessageMode = mode
+        switch mode {
+        case .normal:
+            self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.open"
+        case .customEncoding:
+            self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:character.textbox"
+        case .encryption:
+            self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.fill"
+        case .encryptionAndCustomEncoding:
+            self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.shield.fill"
+        }
         self.requestLayout(.immediate)
     }
     let context: AccountContext
@@ -1242,6 +1252,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.textInputPanelNode = ChatTextInputPanelNode(context: context, presentationInterfaceState: chatPresentationInterfaceState, presentationContext: ChatPresentationContext(context: context, backgroundNode: backgroundNode), presentController: { [weak self] controller in
             self?.interfaceInteraction?.presentController(controller, nil)
         })
+        self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.open"
         self.textInputPanelNode?.customSecondaryLeftAction = .extreme(isVisible: true, action: { [weak self] _ in
             guard let self else {
                 return
