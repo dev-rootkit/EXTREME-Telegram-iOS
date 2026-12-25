@@ -28,6 +28,14 @@ extension ChatControllerImpl {
     }
 
     func forwardMessages(messages: [EngineRawMessage], options: ChatInterfaceForwardOptionsState? = nil, resetCurrent: Bool) {
+        // Forwarding has a separate enqueue path and can target another peer.
+        // Fail closed while an EXTREME protected mode is selected in this chat.
+        guard self.chatDisplayNode.extremeMessageMode == .normal else {
+            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Пересылка из чата в выбранном режиме пока не поддерживается. Действие отменено.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(alert, nil)
+            return
+        }
         let _ = self.presentVoiceMessageDiscardAlert(action: { [weak self] in
             guard let self else {
                 return
