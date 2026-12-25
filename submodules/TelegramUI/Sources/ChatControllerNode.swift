@@ -5609,6 +5609,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
+        // Until the EXTREME transport and receive-side decoder are integrated,
+        // never allow a protected mode to silently fall back to ordinary plaintext.
+        guard self.extremeMessageMode == .normal else {
+            let alert = UIAlertController(
+                title: "EXTREME — \(self.extremeMessageModeTitle)",
+                message: "Этот режим ещё не подключён к отправке и получению сообщений. Отправка отменена, чтобы не передать текст открыто.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(alert, nil)
+            return
+        }
         self.historyNode.justSentTextMessage = true
         
         if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
