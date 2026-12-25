@@ -514,6 +514,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         case empty
         case toggleExpanded(isVisible: Bool, isExpanded: Bool, hasUnseen: Bool)
         case settings(isVisible: Bool, action: (UIView) -> Void)
+        case extreme(isVisible: Bool, action: (UIView) -> Void)
     }
     
     public enum RightAction {
@@ -1753,6 +1754,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         if let customSecondaryLeftAction = self.customSecondaryLeftAction {
             if case let .settings(isVisible, _) = customSecondaryLeftAction, !isVisible {
+            } else if case let .extreme(isVisible, _) = customSecondaryLeftAction, !isVisible {
             } else {
                 insets.left += 40.0 + 6.0
             }
@@ -2496,7 +2498,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 
                 if let customLeftAction = self.customLeftAction {
                     switch customLeftAction {
-                    case .empty, .toggleExpanded, .settings:
+                    case .empty, .toggleExpanded, .settings, .extreme:
                         self.attachmentButtonIcon.image = nil
                         self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                     }
@@ -2707,7 +2709,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         if let customLeftAction = self.customLeftAction {
             switch customLeftAction {
-            case .empty, .settings:
+            case .empty, .settings, .extreme:
                 break
             case let .toggleExpanded(_, isExpanded, hasUnseen):
                 let commentsButtonIcon: RasterizedCompositionMonochromeLayer
@@ -2925,7 +2927,19 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         var leftButtonsWidth: CGFloat = 40.0 + 6.0
         
         var settingsButtonSize: CGSize?
-        if let customSecondaryLeftAction = self.customSecondaryLeftAction, case let .settings(_, action) = customSecondaryLeftAction {
+        var secondaryButton: (name: String, action: (UIView) -> Void)?
+        if let customSecondaryLeftAction = self.customSecondaryLeftAction {
+            switch customSecondaryLeftAction {
+            case let .settings(isVisible, action) where isVisible:
+                secondaryButton = ("Camera/Settings", action)
+            case let .extreme(isVisible, action) where isVisible:
+                secondaryButton = ("system:lock.fill", action)
+            default:
+                break
+            }
+        }
+        if let secondaryButton {
+            let action = secondaryButton.action
             let settingsButton: ComponentView<Empty>
             var settingsButtonTransition = transition
             if let current = self.settingsButton {
@@ -2939,7 +2953,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 transition: ComponentTransition(settingsButtonTransition),
                 component: AnyComponent(InputIconButtonComponent(
                     theme: interfaceState.theme,
-                    name: "Camera/Settings",
+                    name: secondaryButton.name,
                     action: action
                 )),
                 environment: {},
@@ -3133,7 +3147,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             case .empty, .toggleExpanded(false, _, _):
                 textFieldInsets.left = 8.0
                 
-                if let customSecondaryLeftAction = self.customSecondaryLeftAction, case let .settings(isVisible, _) = customSecondaryLeftAction, isVisible {
+                if let customSecondaryLeftAction = self.customSecondaryLeftAction, ( { if case let .settings(isVisible, _) = customSecondaryLeftAction { return isVisible }; if case let .extreme(isVisible, _) = customSecondaryLeftAction { return isVisible }; return false } )() {
                     textFieldInsets.left += 46.0
                 }
                 voiceDraftFieldInsets.left = textFieldInsets.left
