@@ -2545,7 +2545,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     }
                     if let customLeftAction = self.customLeftAction {
                         switch customLeftAction {
-                        case .empty, .toggleExpanded, .settings:
+                        case .empty, .toggleExpanded, .settings, .extreme:
                             self.attachmentButtonIcon.image = nil
                             self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                         }
