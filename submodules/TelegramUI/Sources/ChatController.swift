@@ -2602,6 +2602,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             guard let strongSelf = self else {
                 return false
             }
+            guard strongSelf.chatDisplayNode.extremeMessageMode == .normal else {
+                let alert = UIAlertController(title: "EXTREME — \(strongSelf.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка стикеров в выбранном режиме пока не поддерживается. Стикер не отправлен.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                strongSelf.interfaceInteraction?.presentController(alert, nil)
+                return false
+            }
             
             if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
                 if let sourceView, let sourceRect {
@@ -2878,6 +2884,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         }, sendGif: { [weak self] fileReference, sourceView, sourceRect, silentPosting, schedule in
             if let strongSelf = self {
+                guard strongSelf.chatDisplayNode.extremeMessageMode == .normal else {
+                    let alert = UIAlertController(title: "EXTREME — \(strongSelf.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка GIF в выбранном режиме пока не поддерживается. GIF не отправлена.", preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                    strongSelf.interfaceInteraction?.presentController(alert, nil)
+                    return false
+                }
                 if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
                     strongSelf.interfaceInteraction?.displaySlowmodeTooltip(sourceView, sourceRect)
                     return false
