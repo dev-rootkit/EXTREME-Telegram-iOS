@@ -859,14 +859,19 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerID: identity.peerID
                 )
                 let fileURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("EXTREME-\(keyID).extremekey")
+                    .appendingPathComponent("EXTREME-\(UUID().uuidString).extremekey")
                 do {
-                    try data.write(to: fileURL, options: .atomic)
-                    // Keep the exported secret unavailable while the device is locked.
-                    try FileManager.default.setAttributes(
-                        [.protectionKey: FileProtectionType.complete],
-                        ofItemAtPath: fileURL.path
-                    )
+                    // Create the file with complete protection before writing any backup bytes.
+                    guard FileManager.default.createFile(
+                        atPath: fileURL.path,
+                        contents: nil,
+                        attributes: [.protectionKey: FileProtectionType.complete]
+                    ), let handle = FileHandle(forWritingAtPath: fileURL.path) else {
+                        throw EXTREMEClientError.operationUnavailable
+                    }
+                    handle.write(data)
+                    handle.synchronizeFile()
+                    handle.closeFile()
                 } catch {
                     try? FileManager.default.removeItem(at: fileURL)
                     throw error
