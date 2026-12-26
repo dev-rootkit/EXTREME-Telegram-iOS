@@ -252,7 +252,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.requestLayout(.immediate)
     }
 
-    private lazy var extremeClient: EXTREMEClient? = try? EXTREMEClient()
+    private lazy var extremeClient: EXTREMEClient? = try? EXTREMEClient.shared()
     private var extremeConversation: EXTREMEConversation?
     private var extremeConversationPairingID: UUID?
 
