@@ -10,6 +10,6 @@ Subsequent facade files are synchronized from these upstream revisions:
 - `Cryptography/ProtectedTextMessageService.swift`: `b3665589f39f89435991cae9378bd54abbb71464`
 - `Cryptography/EncryptionAlgorithmPreferenceStore.swift`: `6d7d0e2ef19c58c2f712e4bb9ccb8772ae3754f4`
 - `KeyManagement/KeyManager.swift`: `5e0be6937fa82abe81766fef8e4b272761e60d0b`
-- `KeyManagement/KeyExportService.swift`: `983e8740623909ee30564e75146fbcb004a897ab`
+- `KeyManagement/KeyExportService.swift`: `f990be42e11126cad1e4afbb224aeef39c1a22f9`
 
 The upstream source repository currently has no standalone LICENSE file. This notice records provenance and does not grant or change licensing terms. Preserve it when updating this copy. The surrounding Telegram iOS project retains its own licensing and attribution requirements.
