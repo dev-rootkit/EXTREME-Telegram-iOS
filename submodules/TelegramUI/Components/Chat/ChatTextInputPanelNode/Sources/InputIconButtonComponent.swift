@@ -9,15 +9,18 @@ import AppBundle
 final class InputIconButtonComponent: Component {
     let theme: PresentationTheme
     let name: String
+    let overlayText: String?
     let action: (UIView) -> Void
     
     init(
         theme: PresentationTheme,
         name: String,
+        overlayText: String? = nil,
         action: @escaping (UIView) -> Void
     ) {
         self.theme = theme
         self.name = name
+        self.overlayText = overlayText
         self.action = action
     }
     
@@ -28,6 +31,9 @@ final class InputIconButtonComponent: Component {
         if lhs.name != rhs.name {
             return false
         }
+        if lhs.overlayText != rhs.overlayText {
+            return false
+        }
         return true
     }
     
@@ -35,6 +41,7 @@ final class InputIconButtonComponent: Component {
         private let backgroundView: GlassBackgroundView
         private let button: HighlightTrackingButton
         private let iconView: GlassBackgroundView.ContentImageView
+        private let overlayLabel: UILabel
         
         private var component: InputIconButtonComponent?
         private weak var state: EmptyComponentState?
@@ -43,11 +50,13 @@ final class InputIconButtonComponent: Component {
             self.backgroundView = GlassBackgroundView()
             self.button = HighlightTrackingButton()
             self.iconView = GlassBackgroundView.ContentImageView()
+            self.overlayLabel = UILabel()
             
             super.init(frame: frame)
             
             self.addSubview(self.backgroundView)
             self.backgroundView.contentView.addSubview(self.iconView)
+            self.backgroundView.contentView.addSubview(self.overlayLabel)
             self.backgroundView.contentView.addSubview(self.button)
             
             self.button.addTarget(self, action: #selector(self.buttonPressed), for: .touchUpInside)
@@ -75,7 +84,15 @@ final class InputIconButtonComponent: Component {
                 self.iconView.image = (component.name.hasPrefix("system:") ? UIImage(systemName: String(component.name.dropFirst("system:".count))) : UIImage(bundleImageName: component.name))?.withRenderingMode(.alwaysTemplate)
             }
             
-            self.iconView.tintColor = component.theme.chat.inputPanel.panelControlColor
+            let extremeTint: UIColor? = component.overlayText.map { $0 == "N" ? UIColor.darkGray : UIColor.systemPurple }
+            self.iconView.tintColor = extremeTint ?? component.theme.chat.inputPanel.panelControlColor
+            self.overlayLabel.text = component.overlayText
+            self.overlayLabel.isHidden = component.overlayText == nil
+            self.overlayLabel.textAlignment = .center
+            self.overlayLabel.font = UIFont.systemFont(ofSize: component.overlayText == "E+CE" ? 6.5 : 8.0, weight: .bold)
+            self.overlayLabel.adjustsFontSizeToFitWidth = true
+            self.overlayLabel.minimumScaleFactor = 0.6
+            self.overlayLabel.textColor = extremeTint ?? component.theme.chat.inputPanel.panelControlColor
             
             self.component = component
             self.state = state
@@ -85,6 +102,7 @@ final class InputIconButtonComponent: Component {
             if let image = self.iconView.image {
                 self.iconView.frame = image.size.centered(in: CGRect(origin: CGPoint(), size: size))
             }
+            self.overlayLabel.frame = CGRect(x: 5.0, y: 14.0, width: 30.0, height: 12.0)
             
             transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
             self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
