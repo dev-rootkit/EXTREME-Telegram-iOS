@@ -346,7 +346,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 }))
                 if key.status == .active {
                     alert.addAction(UIAlertAction(title: "Проверить · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
-                        self?.verifyEXTREMEFingerprint()
+                        self?.verifyEXTREMEFingerprint(pairingID: UUID(uuidString: key.keyID))
                     }))
                 }
                 if key.canDecrypt {
@@ -594,7 +594,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
             do {
                 let conversation = try client.openConversation(
-                    pairingID: pairingID,
+                    pairingID: resolvedPairingID,
                     accountID: identity.accountID,
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID
@@ -607,7 +607,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerID: identity.peerID
                 )
                 self.extremeConversation = conversation
-                self.extremeConversationPairingID = pairingID
+                self.extremeConversationPairingID = resolvedPairingID
                 let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. Отправка останется заблокированной до завершения интеграции защищённого транспорта и декодирования входящих сообщений.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
@@ -619,12 +619,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
-    private func verifyEXTREMEFingerprint() {
-        let alert = UIAlertController(title: "EXTREME — проверка отпечатка", message: "Введите ID сопряжения и полный отпечаток, который вы независимо сверили с собеседником.", preferredStyle: .alert)
-        alert.addTextField { field in
-            field.placeholder = "Pairing ID (UUID)"
-            field.autocapitalizationType = .none
-            field.autocorrectionType = .no
+    private func verifyEXTREMEFingerprint(pairingID: UUID? = nil) {
+        let alert = UIAlertController(title: "EXTREME — проверка отпечатка", message: "Введите полный отпечаток, который вы независимо сверили с собеседником.", preferredStyle: .alert)
+        if pairingID == nil {
+            alert.addTextField { field in
+                field.placeholder = "Pairing ID (UUID)"
+                field.autocapitalizationType = .none
+                field.autocorrectionType = .no
+            }
         }
         alert.addTextField { field in
             field.placeholder = "Полный отпечаток"
@@ -633,9 +635,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         alert.addAction(UIAlertAction(title: "Подтвердить", style: .default, handler: { [weak self, weak alert] _ in
             guard let self,
-                  let idText = alert?.textFields?.first?.text,
-                  let pairingID = UUID(uuidString: idText),
-                  let fingerprint = alert?.textFields?.dropFirst().first?.text,
+                  let resolvedPairingID = pairingID ?? alert?.textFields?.first.flatMap({ UUID(uuidString: $0.text ?? "") }),
+                  let fingerprint = alert?.textFields?.last?.text,
                   !fingerprint.isEmpty,
                   let client = self.extremeClient,
                   let identity = self.extremePairingIdentity() else {
@@ -644,7 +645,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
             do {
                 try client.verifyPairing(
-                    pairingID: pairingID,
+                    pairingID: resolvedPairingID,
                     accountID: identity.accountID,
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID,
