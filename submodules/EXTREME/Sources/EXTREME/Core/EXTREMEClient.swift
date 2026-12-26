@@ -625,6 +625,8 @@ public final class EXTREMEClient {
         in conversation: EXTREMEConversation,
         mode: EXTREMEProtectedMode
     ) throws -> String {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         do {
             let internalMode: ProtectedTextMessageService.Mode
             switch mode {
@@ -672,6 +674,8 @@ public final class EXTREMEClient {
         _ transportText: String,
         in conversation: EXTREMEConversation
     ) throws -> String {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         do {
             return try messageService.unprotect(
                 transportText,
