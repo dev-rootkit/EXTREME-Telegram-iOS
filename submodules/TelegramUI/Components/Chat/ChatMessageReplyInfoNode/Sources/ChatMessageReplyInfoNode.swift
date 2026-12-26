@@ -566,9 +566,9 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             // Reply headers can render either the target message or a server-provided quote.
             // Neither source is trusted as plaintext for an EXTREME transport envelope.
             let hasProtectedReplyText =
-                arguments.message?.text.hasPrefix("EXTREME1:") == true ||
-                arguments.quote?.quote.text.hasPrefix("EXTREME1:") == true ||
-                arguments.replyForward?.quote?.text.hasPrefix("EXTREME1:") == true
+                (arguments.message?.text.hasPrefix("EXTREME1:") == true || arguments.message?.text.hasPrefix("EXTREMECE1:") == true) ||
+                (arguments.quote?.quote.text.hasPrefix("EXTREME1:") == true || arguments.quote?.quote.text.hasPrefix("EXTREMECE1:") == true) ||
+                (arguments.replyForward?.quote?.text.hasPrefix("EXTREME1:") == true || arguments.replyForward?.quote?.text.hasPrefix("EXTREMECE1:") == true)
             if hasProtectedReplyText {
                 messageText = NSAttributedString(
                     string: "Защищённое сообщение",
