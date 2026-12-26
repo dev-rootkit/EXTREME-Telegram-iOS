@@ -2125,7 +2125,12 @@ private final class NotificationServiceHandler {
                                             var content = content
                                             
                                             let storedMessage = messageId.flatMap(transaction.getMessage)
-                                            if let message = storedMessage, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
+                                            if let message = storedMessage, message.text.hasPrefix("EXTREME1:") {
+                                                // Notification extensions cannot access the verified in-app session.
+                                                // Preserve the transport ciphertext; never substitute server preview text.
+                                                content.body = message.text
+                                                content.customEmoji.removeAll()
+                                            } else if let message = storedMessage, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                                                 if enableInlineEmoji, let author = message.author {
                                                     let authorTitle = author.debugDisplayTitle
                                                     var needsPrefix = false
