@@ -13,7 +13,7 @@ Subsequent facade files are synchronized from these upstream revisions:
 - `KeyManagement/KeyExportService.swift`: `f990be42e11126cad1e4afbb224aeef39c1a22f9`
 
 Fork-local additions on `extreme/integration` (not represented by an upstream revision):
-- `Core/EXTREMEClient.swift`: adds the `EXTREMECE1:` reversible Custom Encoding transport API (fork commit `51dfd7199ae7f1682d62cfa5b05857b0a20498e7`) and a unified `prepareOutgoingText` API for CE, E, and E+CE modes (subsequent fork commit).
+- `Core/EXTREMEClient.swift`: adds the `EXTREMECE1:` reversible Custom Encoding transport API (fork commit `51dfd7199ae7f1682d62cfa5b05857b0a20498e7`), a unified `prepareOutgoingText` API for CE, E, and E+CE modes (fork commit `ab34b15c4d152c429faa8aef89da6026c65eef89`), and serializes message encryption/decryption with pairing and key-state mutations (fork commit `aa2406b2aaafefcb6509aaf0b3fd5a1470091d2c`).
 - `Core/EXTREMEConversationRegistry.swift`: resolves CE envelopes without requiring a cryptographic pairing (fork commit `f6dc34154187a46ed5da41ddf1af1ae3041bd9cd`).
 
 The upstream source repository currently has no standalone LICENSE file. This notice records provenance and does not grant or change licensing terms. Preserve it when updating this copy. The surrounding Telegram iOS project retains its own licensing and attribution requirements.
