@@ -807,7 +807,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 guard let pairingID = UUID(uuidString: imported.keyID) else {
                     throw EXTREMEClientError.invalidIdentity
                 }
-                self.openEXTREMEConversation(pairingID: pairingID)
+                self.openEXTREMEConversation(pairingID: pairingID, restoredStatus: imported.status)
             } catch {
                 self.presentEXTREMEError(error)
             }
@@ -1076,7 +1076,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
-    private func openEXTREMEConversation(pairingID: UUID) {
+    private func openEXTREMEConversation(pairingID: UUID, restoredStatus: EXTREMEKeyStatus? = nil) {
         guard let client = self.extremeClient,
               let identity = self.extremePairingIdentity() else {
             self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
@@ -1100,7 +1100,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.extremeConversationPairingID = pairingID
             let result = UIAlertController(
                 title: "Ключ импортирован",
-                message: "Проверенная связка восстановлена. Статус ключа: \(imported.status.rawValue). Отпечаток ключа сохранён. Чат открыт для доступных операций.",
+                message: "Проверенная связка восстановлена. Статус ключа: \(restoredStatus?.rawValue ?? "Verified"). Отпечаток ключа сохранён. Чат открыт для доступных операций.",
                 preferredStyle: .alert
             )
             result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
