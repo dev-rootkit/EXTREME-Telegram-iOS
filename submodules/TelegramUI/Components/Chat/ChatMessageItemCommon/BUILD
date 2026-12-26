@@ -14,6 +14,8 @@ swift_library(
     deps = [
         "//submodules/Display",
         "//submodules/TelegramCore",
+        "//submodules/Postbox:Postbox",
+        "//submodules/EXTREME:EXTREME",
         "//submodules/Emoji",
     ],
     visibility = [
