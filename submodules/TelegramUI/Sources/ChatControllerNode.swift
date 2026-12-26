@@ -728,7 +728,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 )
                 self.extremeConversation = conversation
                 self.extremeConversationPairingID = pairingID
-                let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. Отправка останется заблокированной до завершения интеграции защищённого транспорта и декодирования входящих сообщений.", preferredStyle: .alert)
+                let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. В защищённом режиме доступна только отправка одного обычного текстового сообщения без вложений, ответа, пересылки и дополнительных атрибутов. Остальные способы отправки остаются заблокированными.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
             } catch {
@@ -786,7 +786,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 )
                 self.extremeConversation = conversation
                 self.extremeConversationPairingID = resolvedPairingID
-                let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Отправка в защищённом режиме будет включена после подключения транспортного и входящего декодирующего контура.", preferredStyle: .alert)
+                let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Можно отправлять одно обычное текстовое сообщение в режимах E и E+CE. Вложения, ответы, пересылки и другие способы отправки пока заблокированы.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
             } catch {
