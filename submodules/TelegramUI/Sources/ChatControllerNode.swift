@@ -1532,7 +1532,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let selectedAlgorithm = self.extremeClient?.encryptionAlgorithm
             let algorithmTitle: String
             switch selectedAlgorithm {
-            case .aes256GCM:
+            case .some(.aes256GCM):
                 algorithmTitle = "AES-256-GCM"
             default:
                 algorithmTitle = "ChaCha20-Poly1305"
@@ -1542,7 +1542,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 message: nil,
                 preferredStyle: .actionSheet
             )
-            alert.addAction(UIAlertAction(title: "Normal — Normal", style: .default, handler: { [weak self] _ in
+            alert.addAction(UIAlertAction(title: "N — Normal", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.normal)
             }))
             alert.addAction(UIAlertAction(title: "CE — Custom Encoding", style: .default, handler: { [weak self] _ in
