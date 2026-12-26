@@ -1100,7 +1100,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.extremeConversationPairingID = pairingID
             let result = UIAlertController(
                 title: "Ключ импортирован",
-                message: "Проверенная связка восстановлена. Статус: Verified. Отпечаток ключа сохранён. Защищённый чат открыт.",
+                message: "Проверенная связка восстановлена. Статус ключа: \(imported.status.rawValue). Отпечаток ключа сохранён. Чат открыт для доступных операций.",
                 preferredStyle: .alert
             )
             result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
