@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import CoreImage
 import EXTREME
 import CoreList
@@ -85,6 +86,112 @@ import MessageWidget
 import ChatCompanion
 import CompanionSettingsScreen
 import TabBarLayout
+
+private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    private let captureSession = AVCaptureSession()
+    private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var didCapture = false
+    private let statusLabel = UILabel()
+    var onPayload: ((String) -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.view.backgroundColor = .black
+
+        self.statusLabel.text = "Наведите камеру на QR-приглашение EXTREME"
+        self.statusLabel.textColor = .white
+        self.statusLabel.textAlignment = .center
+        self.statusLabel.numberOfLines = 0
+        self.statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(self.statusLabel)
+
+        let cancelButton = UIButton(type: .system)
+        cancelButton.setTitle("Отмена", for: .normal)
+        cancelButton.setTitleColor(.white, for: .normal)
+        cancelButton.backgroundColor = UIColor(white: 0.0, alpha: 0.55)
+        cancelButton.layer.cornerRadius = 10.0
+        cancelButton.contentEdgeInsets = UIEdgeInsets(top: 10.0, left: 18.0, bottom: 10.0, right: 18.0)
+        cancelButton.addTarget(self, action: #selector(self.cancelScan), for: .touchUpInside)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(cancelButton)
+
+        NSLayoutConstraint.activate([
+            self.statusLabel.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 24.0),
+            self.statusLabel.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -24.0),
+            self.statusLabel.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor, constant: 24.0),
+            cancelButton.centerXAnchor.constraint(equalTo: self.view.centerXAnchor),
+            cancelButton.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -24.0)
+        ])
+
+        do {
+            guard let device = AVCaptureDevice.default(for: .video) else {
+                throw EXTREMEClientError.operationUnavailable
+            }
+            let input = try AVCaptureDeviceInput(device: device)
+            let output = AVCaptureMetadataOutput()
+            guard self.captureSession.canAddInput(input) else {
+                throw EXTREMEClientError.operationUnavailable
+            }
+            self.captureSession.addInput(input)
+            guard self.captureSession.canAddOutput(output) else {
+                throw EXTREMEClientError.operationUnavailable
+            }
+            self.captureSession.addOutput(output)
+            output.setMetadataObjectsDelegate(self, queue: .main)
+            guard output.availableMetadataObjectTypes.contains(.qr) else {
+                throw EXTREMEClientError.operationUnavailable
+            }
+            output.metadataObjectTypes = [.qr]
+
+            let preview = AVCaptureVideoPreviewLayer(session: self.captureSession)
+            preview.videoGravity = .resizeAspectFill
+            self.view.layer.insertSublayer(preview, at: 0)
+            self.previewLayer = preview
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.captureSession.startRunning()
+            }
+        } catch {
+            self.statusLabel.text = "Камера недоступна. Закройте сканер и вставьте код приглашения вручную."
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        self.previewLayer?.frame = self.view.bounds
+    }
+
+    func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
+        guard !self.didCapture,
+              let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+              object.type == .qr,
+              let payload = object.stringValue else {
+            return
+        }
+        self.didCapture = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.captureSession.stopRunning()
+            DispatchQueue.main.async {
+                guard let self else {
+                    return
+                }
+                self.dismiss(animated: true) {
+                    self.onPayload?(payload)
+                }
+            }
+        }
+    }
+
+    @objc private func cancelScan() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.captureSession.stopRunning()
+        }
+        self.dismiss(animated: true)
+    }
+}
 
 private final class EXTREMEQRViewController: UIViewController {
     private let payload: String
@@ -452,6 +559,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Создать приглашение", style: .default, handler: { [weak self] _ in
             self?.createEXTREMEInvitation()
         }))
+        alert.addAction(UIAlertAction(title: "Сканировать QR-приглашение", style: .default, handler: { [weak self] _ in
+            self?.scanEXTREMEInvitation()
+        }))
         alert.addAction(UIAlertAction(title: "Ответить на приглашение", style: .default, handler: { [weak self] _ in
             self?.acceptEXTREMEInvitation()
         }))
@@ -712,36 +822,83 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Продолжить", style: .default, handler: { [weak self, weak alert] _ in
             guard let self,
                   let payload = alert?.textFields?.first?.text,
-                  !payload.isEmpty,
-                  let client = self.extremeClient,
-                  let identity = self.extremePairingIdentity() else {
-                self?.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+                  !payload.isEmpty else {
                 return
             }
-            do {
-                let response = try client.createPairingResponse(
-                    to: payload,
-                    accountID: identity.accountID,
-                    peerNamespace: identity.peerNamespace,
-                    peerID: identity.peerID
-                )
-                let completion = try client.completeAcceptedPairing(pairingID: response.pairingID)
-                let result = UIAlertController(
-                    title: "EXTREME — ответ готов",
-                    message: "ID сопряжения: \(response.pairingID.uuidString)\n\nПередайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\n\nОтвет:\n\(response.payload)\n\nВаш отпечаток:\n\(completion.fingerprint)",
-                    preferredStyle: .alert
-                )
-                result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
-                    UIPasteboard.general.string = response.payload
-                }))
-                result.addAction(UIAlertAction(title: "Готово", style: .cancel))
-                self.interfaceInteraction?.presentController(result, nil)
-            } catch {
-                self.presentEXTREMEError(error)
-            }
+            self.finishEXTREMEInvitationResponse(payload)
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func scanEXTREMEInvitation() {
+        let presentScanner = { [weak self] in
+            guard let self else {
+                return
+            }
+            let scanner = EXTREMEQRScannerViewController()
+            scanner.modalPresentationStyle = .fullScreen
+            scanner.onPayload = { [weak self] payload in
+                self?.finishEXTREMEInvitationResponse(payload)
+            }
+            self.interfaceInteraction?.presentController(scanner, nil)
+        }
+
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            presentScanner()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                DispatchQueue.main.async {
+                    if granted {
+                        presentScanner()
+                    } else {
+                        self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+                    }
+                }
+            }
+        default:
+            let alert = UIAlertController(
+                title: "EXTREME — доступ к камере",
+                message: "Разрешите доступ к камере в настройках iOS или вставьте код приглашения вручную.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(alert, nil)
+        }
+    }
+
+    private func finishEXTREMEInvitationResponse(_ payload: String) {
+        guard let client = self.extremeClient,
+              let identity = self.extremePairingIdentity() else {
+            self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+            return
+        }
+        do {
+            let response = try client.createPairingResponse(
+                to: payload,
+                accountID: identity.accountID,
+                peerNamespace: identity.peerNamespace,
+                peerID: identity.peerID
+            )
+            let completion = try client.completeAcceptedPairing(pairingID: response.pairingID)
+            let result = UIAlertController(
+                title: "EXTREME — ответ готов",
+                message: "ID сопряжения: \(response.pairingID.uuidString)\n\nПередайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\n\nОтвет:\n\(response.payload)\n\nВаш отпечаток:\n\(completion.fingerprint)",
+                preferredStyle: .alert
+            )
+            result.addAction(UIAlertAction(title: "Показать QR ответа", style: .default, handler: { [weak self] _ in
+                let controller = EXTREMEQRViewController(payload: response.payload)
+                self?.interfaceInteraction?.presentController(controller, nil)
+            }))
+            result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
+                UIPasteboard.general.string = response.payload
+            }))
+            result.addAction(UIAlertAction(title: "Готово", style: .cancel))
+            self.interfaceInteraction?.presentController(result, nil)
+        } catch {
+            self.presentEXTREMEError(error)
+        }
     }
 
     private func completeEXTREMEInitiatorPairing() {
