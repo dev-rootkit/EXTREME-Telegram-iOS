@@ -488,6 +488,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     .appendingPathComponent("EXTREME-\(keyID).extremekey")
                 try data.write(to: fileURL, options: .atomic)
                 let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+                activity.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: fileURL)
+                }
                 if let popover = activity.popoverPresentationController {
                     popover.sourceView = self.view
                     popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
