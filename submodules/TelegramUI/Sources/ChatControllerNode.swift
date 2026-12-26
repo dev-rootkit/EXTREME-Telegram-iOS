@@ -280,7 +280,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
-    private func isScheduledMessagesSubject(_ subject: ChatPresentationInterfaceState.Subject) -> Bool {
+    private func isScheduledMessagesSubject(_ subject: ChatControllerSubject?) -> Bool {
         if case .scheduledMessages = subject {
             return true
         }
