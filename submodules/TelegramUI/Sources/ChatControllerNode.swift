@@ -160,6 +160,13 @@ private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureM
         self.previewLayer?.frame = self.view.bounds
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        self.sessionQueue.async { [weak self] in
+            self?.captureSession.stopRunning()
+        }
+    }
+
     func metadataOutput(
         _ output: AVCaptureMetadataOutput,
         didOutput metadataObjects: [AVMetadataObject],
