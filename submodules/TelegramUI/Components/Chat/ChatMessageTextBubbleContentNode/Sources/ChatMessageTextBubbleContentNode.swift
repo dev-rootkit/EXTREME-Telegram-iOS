@@ -448,13 +448,15 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
 
+                // Resolve protection from the immutable stored message text, not from
+                // a derived caption/translation/update string that may replace rawText.
                 switch resolveEXTREMEMessageText(
-                    rawText,
+                    item.message.text,
                     accountPeerId: item.context.account.peerId,
                     chatPeerId: item.message.id.peerId
                 ) {
-                case let .plain(text):
-                    rawText = text
+                case .plain:
+                    break
                 case let .decrypted(text):
                     rawText = text
                     messageEntities = []
