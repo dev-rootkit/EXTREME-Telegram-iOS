@@ -804,15 +804,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID
                 )
-                let result = UIAlertController(
-                    title: "Ключ импортирован",
-                    message: "Статус: \(imported.status.rawValue)\nОтпечаток: \(imported.fingerprint)\n\nКлюч и pairing-запись восстановлены для этого чата.",
-                    preferredStyle: .alert
-                )
-                result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
-                    self?.presentEXTREMEKeyManager()
-                }))
-                self.interfaceInteraction?.presentController(result, nil)
+                guard let pairingID = UUID(uuidString: imported.keyID) else {
+                    throw EXTREMEClientError.invalidIdentity
+                }
+                self.openEXTREMEConversation(pairingID: pairingID)
             } catch {
                 self.presentEXTREMEError(error)
             }
@@ -1075,6 +1070,42 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 UIPasteboard.general.string = completion.fingerprint
             }))
             result.addAction(UIAlertAction(title: "Готово", style: .cancel))
+            self.interfaceInteraction?.presentController(result, nil)
+        } catch {
+            self.presentEXTREMEError(error)
+        }
+    }
+
+    private func openEXTREMEConversation(pairingID: UUID) {
+        guard let client = self.extremeClient,
+              let identity = self.extremePairingIdentity() else {
+            self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+            return
+        }
+        do {
+            let conversation = try client.openConversation(
+                pairingID: pairingID,
+                accountID: identity.accountID,
+                peerNamespace: identity.peerNamespace,
+                peerID: identity.peerID
+            )
+            try EXTREMEConversationRegistry.shared.register(
+                client: client,
+                conversation: conversation,
+                accountID: identity.accountID,
+                peerNamespace: identity.peerNamespace,
+                peerID: identity.peerID
+            )
+            self.extremeConversation = conversation
+            self.extremeConversationPairingID = pairingID
+            let result = UIAlertController(
+                title: "Ключ импортирован",
+                message: "Проверенная связка восстановлена. Статус: Verified. Отпечаток ключа сохранён. Защищённый чат открыт.",
+                preferredStyle: .alert
+            )
+            result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
+                self?.presentEXTREMEKeyManager()
+            }))
             self.interfaceInteraction?.presentController(result, nil)
         } catch {
             self.presentEXTREMEError(error)
