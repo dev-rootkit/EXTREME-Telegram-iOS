@@ -280,13 +280,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
-    private func isScheduledMessagesSubject(_ subject: ChatControllerSubject?) -> Bool {
-        if case .scheduledMessages = subject {
-            return true
-        }
-        return false
-    }
-
     /// Converts only a single, metadata-free text message. Every unsupported
     /// composer feature fails closed before the input-clear action is scheduled.
     private func prepareEXTREMEOutgoingMessages(
@@ -312,8 +305,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
               self.chatPresentationInterfaceState.interfaceState.postSuggestionState == nil,
               self.chatPresentationInterfaceState.editMessageState == nil,
               self.chatPresentationInterfaceState.sendPaidMessageStars == nil,
-              !isScheduledMessagesSubject(self.chatPresentationInterfaceState.subject),
-              self.extremePairingIdentity() != nil,
+              case nil = self.chatPresentationInterfaceState.subject,
               case let .message(text, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, bubbleUpEmojiOrStickersets) = messages[0],
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               attributes.isEmpty,
@@ -6172,6 +6164,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func maybeSendEphemeralMessage(sendNormally: @escaping () -> Void) {
+        // Protected modes must never enter Telegram's separate ephemeral-command route.
+        if self.extremeMessageMode != .normal {
+            sendNormally()
+            return
+        }
         var isScheduledMessages = false
         if case .scheduledMessages = self.chatPresentationInterfaceState.subject {
             isScheduledMessages = true
@@ -6232,6 +6229,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             effectivePresentationInterfaceState = effectivePresentationInterfaceState.updatedInterfaceState { $0.withUpdatedEffectiveInputState(textInputPanelNode.inputTextState) }
         }
         
+        if self.extremeMessageMode != .normal,
+           effectivePresentationInterfaceState.interfaceState.editMessage != nil,
+           effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil {
+            self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+            return
+        }
+
         if let _ = effectivePresentationInterfaceState.interfaceState.editMessage, effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil {
             self.interfaceInteraction?.editMessage()
         } else {
