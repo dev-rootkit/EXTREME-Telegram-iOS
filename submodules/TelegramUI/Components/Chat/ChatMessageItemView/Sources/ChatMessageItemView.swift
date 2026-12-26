@@ -1,4 +1,5 @@
 import Foundation
+import EXTREME
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -131,7 +132,7 @@ public final class ChatMessageAccessibilityData {
                 let resolvedRawMessageText: String
                 let isProtectedMessage: Bool
                 switch resolveEXTREMEMessageText(
-                    resolvedRawMessageText,
+                    message.text,
                     accountPeerId: item.context.account.peerId,
                     chatPeerId: message.id.peerId
                 ) {
