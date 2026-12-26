@@ -1744,7 +1744,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 algorithmTitle = "ChaCha20-Poly1305"
             }
             let alert = UIAlertController(
-                title: "EXTREME — \(self.extremeMessageModeTitle)\\nАлгоритм: \(algorithmTitle)",
+                title: "EXTREME — \(self.extremeMessageModeTitle)\nАлгоритм: \(algorithmTitle)",
                 message: nil,
                 preferredStyle: .actionSheet
             )
