@@ -2533,13 +2533,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         }, sendCurrentMessage: { [weak self] silentPosting, messageEffect in
             if let self {
-                guard self.chatDisplayNode.extremeMessageMode == .normal else {
-                    let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Отправка отменена.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                    self.interfaceInteraction?.presentController(alert, nil)
-                    return
-                }
                 if let _ = self.presentationInterfaceState.interfaceState.mediaDraftState {
+                    guard self.chatDisplayNode.extremeMessageMode == .normal else {
+                        let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Голосовые и видеосообщения пока не поддерживаются в защищённом режиме. Запись не отправлена.", preferredStyle: .alert)
+                        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                        self.interfaceInteraction?.presentController(alert, nil)
+                        return
+                    }
                     self.sendMediaRecording(silentPosting: silentPosting, messageEffect: messageEffect)
                 } else {
                     self.chatDisplayNode.maybeSendEphemeralMessage(sendNormally: { [weak self] in
