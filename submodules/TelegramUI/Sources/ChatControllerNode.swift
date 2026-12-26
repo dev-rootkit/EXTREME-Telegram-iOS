@@ -6598,10 +6598,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     // refused (the text stays) by this.
                     if isAccepted {
                         textInputPanelNode?.textMessageEnqueued()
-                    } else if textInputPanelNode?.textMessageRefused() == true {
-                        // Dictation holds a voice behind this text: the field keeps it, with its reply and forward. The
-                        // clear set up above would otherwise fire on the history's next update of any kind when the send
-                        // has no correlation id (a forward last, Reduce Motion, scrolled up, commands shown).
+                    } else {
+                        // A refused send must never leave a deferred clear action behind. Otherwise an unrelated
+                        // history update could clear the user's text, reply, and forward state after the refusal.
+                        _ = textInputPanelNode?.textMessageRefused()
                         self.historyNode.layoutActionOnViewTransition = nil
                         self.controller?.layoutActionOnViewTransitionAction = nil
                     }
