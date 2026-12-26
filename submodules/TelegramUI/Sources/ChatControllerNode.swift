@@ -321,7 +321,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     Ключ \(index + 1) · \(key.status.rawValue)
                     ID: \(key.keyID)
                     Отпечаток: \(key.fingerprint)
-                    Создан: \(key.createdAt.formatted())
+                    Создан: \(ISO8601DateFormatter().string(from: key.createdAt))
                     Отправка: \(key.canEncrypt ? "разрешена" : "запрещена") · История: \(key.canDecrypt ? "доступна" : "недоступна")
                     """
                 }.joined(separator: "\n\n")
@@ -347,6 +347,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 if key.status == .pending {
                     alert.addAction(UIAlertAction(title: "Проверить · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
                         self?.verifyEXTREMEFingerprint()
+                    }))
+                }
+                if key.canDecrypt {
+                    alert.addAction(UIAlertAction(title: "Экспортировать · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                        self?.exportEXTREMEKey(key.keyID)
                     }))
                 }
                 if key.status != .archived && key.status != .revoked {
@@ -403,6 +408,58 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         } catch {
             self.presentEXTREMEError(error)
         }
+    }
+
+    private func exportEXTREMEKey(_ keyID: String) {
+        let alert = UIAlertController(
+            title: "Экспорт ключа",
+            message: "Создайте пароль длиной не менее 12 символов. Он понадобится для открытия файла .extremekey. Пароль не сохраняется.",
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "Пароль экспорта"
+            field.isSecureTextEntry = true
+            field.autocorrectionType = .no
+        }
+        alert.addTextField { field in
+            field.placeholder = "Повторите пароль"
+            field.isSecureTextEntry = true
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Экспортировать", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let password = alert?.textFields?.first?.text,
+                  let confirmation = alert?.textFields?.dropFirst().first?.text,
+                  password == confirmation,
+                  password.utf8.count >= 12,
+                  let client = self.extremeClient,
+                  let identity = self.extremePairingIdentity() else {
+                self?.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+                return
+            }
+            do {
+                let data = try client.exportKey(
+                    keyID,
+                    password: password,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                let fileURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("EXTREME-\(keyID).extremekey")
+                try data.write(to: fileURL, options: .atomic)
+                let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+                if let popover = activity.popoverPresentationController {
+                    popover.sourceView = self.view
+                    popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
+                }
+                self.interfaceInteraction?.presentController(activity, nil)
+            } catch {
+                self.presentEXTREMEError(error)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
     }
 
     private func createEXTREMEInvitation() {
