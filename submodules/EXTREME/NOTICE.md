@@ -11,7 +11,7 @@ Subsequent facade files are synchronized from these upstream revisions:
 - `Cryptography/EncryptionAlgorithmPreferenceStore.swift`: `6d7d0e2ef19c58c2f712e4bb9ccb8772ae3754f4`
 - `KeyManagement/KeyManager.swift`: `5e0be6937fa82abe81766fef8e4b272761e60d0b`
 - `KeyManagement/KeyExportService.swift`: `f990be42e11126cad1e4afbb224aeef39c1a22f9`
-- `KeyManagement/KeyExportService.swift`: upstream v2 authenticated backup/import implementation (`4cf14cb945f24b549b7f0380bd60195b051c57eb`), vendored in fork commit `a6934a19fd4d9f5ee2e51db8db65dbe9459b17ce`.
+- `KeyManagement/KeyExportService.swift`: upstream v2 authenticated backup/import implementation and stricter pairing-ID validation (`80e04cac4fa645e0dae97e03f39508a415e0a542`), vendored in fork commits `a6934a19fd4d9f5ee2e51db8db65dbe9459b17ce` and `01d5c49dd72198927d0a753822d069c8d29445ce`.
 - `Core/EXTREMEClient.swift`: upstream authenticated import/export API (`9dee816484552c64c4fa60208ab9ceac0e67687e`), adapted to preserve fork-local outgoing APIs in fork commit `7223c56bc7803623efaf91f30dc77dda1072f70f`.
 
 Fork-local additions on `extreme/integration` (not represented by an upstream revision):
