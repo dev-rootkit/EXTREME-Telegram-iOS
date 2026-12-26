@@ -293,8 +293,116 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Открыть проверенный чат", style: .default, handler: { [weak self] _ in
             self?.openEXTREMEConversation()
         }))
+        alert.addAction(UIAlertAction(title: "Менеджер ключей", style: .default, handler: { [weak self] _ in
+            self?.presentEXTREMEKeyManager()
+        }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func presentEXTREMEKeyManager() {
+        guard let client = self.extremeClient,
+              let identity = self.extremePairingIdentity() else {
+            self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+            return
+        }
+        do {
+            let keys = try client.keys(
+                accountID: identity.accountID,
+                peerNamespace: identity.peerNamespace,
+                peerID: identity.peerID
+            )
+            let message: String
+            if keys.isEmpty {
+                message = "Для этого чата пока нет ключей. Создайте приглашение, чтобы начать сопряжение."
+            } else {
+                message = keys.enumerated().map { index, key in
+                    """
+                    Ключ \(index + 1) · \(key.status.rawValue)
+                    ID: \(key.keyID)
+                    Отпечаток: \(key.fingerprint)
+                    Создан: \(key.createdAt.formatted())
+                    Отправка: \(key.canEncrypt ? "разрешена" : "запрещена") · История: \(key.canDecrypt ? "доступна" : "недоступна")
+                    """
+                }.joined(separator: "\n\n")
+            }
+            let alert = UIAlertController(
+                title: "EXTREME — менеджер ключей",
+                message: message,
+                preferredStyle: .actionSheet
+            )
+            for key in keys {
+                alert.addAction(UIAlertAction(title: "Показать отпечаток · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                    let detail = UIAlertController(
+                        title: "HEX-отпечаток",
+                        message: key.fingerprint,
+                        preferredStyle: .alert
+                    )
+                    detail.addAction(UIAlertAction(title: "Скопировать", style: .default, handler: { _ in
+                        UIPasteboard.general.string = key.fingerprint
+                    }))
+                    detail.addAction(UIAlertAction(title: "Готово", style: .cancel))
+                    self?.interfaceInteraction?.presentController(detail, nil)
+                }))
+                if key.status == .pending {
+                    alert.addAction(UIAlertAction(title: "Проверить · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                        self?.verifyEXTREMEFingerprint()
+                    }))
+                }
+                if key.status != .archived && key.status != .revoked {
+                    alert.addAction(UIAlertAction(title: "Архивировать · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                        guard let self, let client = self.extremeClient,
+                              let identity = self.extremePairingIdentity() else { return }
+                        do {
+                            try client.archiveKey(key.keyID, accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID)
+                            self.presentEXTREMEKeyManager()
+                        } catch {
+                            self.presentEXTREMEError(error)
+                        }
+                    }))
+                    alert.addAction(UIAlertAction(title: "Отозвать · \(key.keyID.prefix(8))", style: .destructive, handler: { [weak self] _ in
+                        guard let self, let client = self.extremeClient,
+                              let identity = self.extremePairingIdentity() else { return }
+                        do {
+                            try client.revokeKey(key.keyID, accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID)
+                            self.presentEXTREMEKeyManager()
+                        } catch {
+                            self.presentEXTREMEError(error)
+                        }
+                    }))
+                }
+            }
+            alert.addAction(UIAlertAction(title: "Создать ключ для ротации", style: .default, handler: { [weak self] _ in
+                // The old key remains active until the replacement is paired and verified.
+                self?.createEXTREMEInvitation()
+            }))
+            if keys.contains(where: { $0.status == .archived || $0.status == .revoked }) {
+                alert.addAction(UIAlertAction(title: "Очистить архив ключей…", style: .destructive, handler: { [weak self] _ in
+                    guard let self else { return }
+                    let confirmation = UIAlertController(
+                        title: "Очистить архив ключей?",
+                        message: "Будут безвозвратно удалены ключи со статусами Archived и Revoked. Историю, зашифрованную ими, больше нельзя будет расшифровать.",
+                        preferredStyle: .alert
+                    )
+                    confirmation.addAction(UIAlertAction(title: "Удалить ключи", style: .destructive, handler: { [weak self] _ in
+                        guard let self, let client = self.extremeClient,
+                              let identity = self.extremePairingIdentity() else { return }
+                        do {
+                            try client.clearArchivedKeys(accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID)
+                            self.presentEXTREMEKeyManager()
+                        } catch {
+                            self.presentEXTREMEError(error)
+                        }
+                    }))
+                    confirmation.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                    self.interfaceInteraction?.presentController(confirmation, nil)
+                }))
+            }
+            alert.addAction(UIAlertAction(title: "Готово", style: .cancel))
+            self.interfaceInteraction?.presentController(alert, nil)
+        } catch {
+            self.presentEXTREMEError(error)
+        }
     }
 
     private func createEXTREMEInvitation() {
