@@ -98,7 +98,7 @@ private final class EXTREMEQRViewController: UIViewController {
             filter.setValue("H", forKey: "inputCorrectionLevel")
             if let output = filter.outputImage {
                 let scaled = output.transformed(by: CGAffineTransform(scaleX: 8.0, y: 8.0))
-                self.qrImage = CIContext().createCGImage(scaled, from: scaled.extent).map(UIImage.init(cgImage:))
+                self.qrImage = CIContext().createCGImage(scaled, from: scaled.extent).map { UIImage(cgImage: $0) }
             } else {
                 self.qrImage = nil
             }
