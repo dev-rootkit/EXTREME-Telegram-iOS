@@ -300,7 +300,42 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Менеджер ключей", style: .default, handler: { [weak self] _ in
             self?.presentEXTREMEKeyManager()
         }))
+        alert.addAction(UIAlertAction(title: "Отменить незавершённое сопряжение…", style: .destructive, handler: { [weak self] _ in
+            self?.cancelEXTREMEPairing()
+        }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func cancelEXTREMEPairing() {
+        let alert = UIAlertController(
+            title: "EXTREME — отменить сопряжение",
+            message: "Введите ID незавершённого сопряжения, созданного на этом устройстве. Будет отменена только локальная сессия: уже переданное приглашение не удаляется с устройства собеседника.",
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "Pairing ID (UUID)"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Отменить сессию", style: .destructive, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let idText = alert?.textFields?.first?.text,
+                  let pairingID = UUID(uuidString: idText),
+                  let client = self.extremeClient else {
+                self?.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+                return
+            }
+            client.cancelPairing(pairingID: pairingID)
+            let result = UIAlertController(
+                title: "EXTREME",
+                message: "Локальная сессия сопряжения отменена. Если приглашение уже передано, собеседник может сохранить его, но завершить сопряжение с вашей стороны больше не получится.",
+                preferredStyle: .alert
+            )
+            result.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self.interfaceInteraction?.presentController(result, nil)
+        }))
+        alert.addAction(UIAlertAction(title: "Назад", style: .cancel))
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
