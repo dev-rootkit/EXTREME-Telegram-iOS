@@ -226,6 +226,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard self.extremeMessageMode != mode else {
             return
         }
+        if mode == .encryption || mode == .encryptionAndCustomEncoding {
+            guard self.extremeConversation != nil else {
+                let alert = UIAlertController(
+                    title: "EXTREME",
+                    message: "Сначала выполните сопряжение, сверьте полный отпечаток и откройте проверенный чат.",
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                self.interfaceInteraction?.presentController(alert, nil)
+                return
+            }
+        }
         self.extremeMessageMode = mode
         switch mode {
         case .normal:
@@ -241,6 +253,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
 
     private lazy var extremeClient: EXTREMEClient? = try? EXTREMEClient()
+    private var extremeConversation: EXTREMEConversation?
+    private var extremeConversationPairingID: UUID?
 
     private func extremePairingIdentity() -> EXTREMEChatIdentityParameters? {
         guard let peerId = self.chatLocation.peerId,
@@ -274,6 +288,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Проверить отпечаток", style: .default, handler: { [weak self] _ in
             self?.verifyEXTREMEFingerprint()
         }))
+        alert.addAction(UIAlertAction(title: "Открыть проверенный чат", style: .default, handler: { [weak self] _ in
+            self?.openEXTREMEConversation()
+        }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         self.interfaceInteraction?.presentController(alert, nil)
     }
@@ -292,7 +309,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             )
             let alert = UIAlertController(
                 title: "EXTREME — приглашение",
-                message: "Передайте этот код собеседнику. Он действует 10 минут и может быть использован один раз. После ответа вернитесь сюда и завершите сопряжение.\\n\\n\\(invitation.payload)",
+                message: "ID сопряжения: \\(invitation.pairingID.uuidString)\\n\\nПередайте код собеседнику. Он действует 10 минут и может быть использован один раз. После ответа вернитесь сюда и завершите сопряжение.\\n\\n\\(invitation.payload)",
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "Скопировать код", style: .default, handler: { _ in
@@ -331,7 +348,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 let completion = try client.completeAcceptedPairing(pairingID: response.pairingID)
                 let result = UIAlertController(
                     title: "EXTREME — ответ готов",
-                    message: "Передайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\\n\\nОтвет:\\n\\(response.payload)\\n\\nВаш отпечаток:\\n\\(completion.fingerprint)",
+                    message: "ID сопряжения: \\(response.pairingID.uuidString)\\n\\nПередайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\\n\\nОтвет:\\n\\(response.payload)\\n\\nВаш отпечаток:\\n\\(completion.fingerprint)",
                     preferredStyle: .alert
                 )
                 result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
@@ -392,6 +409,41 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
+    private func openEXTREMEConversation() {
+        let alert = UIAlertController(title: "EXTREME — открыть проверенный чат", message: "Введите ID ранее подтверждённого сопряжения.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Pairing ID (UUID)"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Открыть", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let idText = alert?.textFields?.first?.text,
+                  let pairingID = UUID(uuidString: idText),
+                  let client = self.extremeClient,
+                  let identity = self.extremePairingIdentity() else {
+                self?.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+                return
+            }
+            do {
+                self.extremeConversation = try client.openConversation(
+                    pairingID: pairingID,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                self.extremeConversationPairingID = pairingID
+                let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. Отправка останется заблокированной до завершения интеграции защищённого транспорта и декодирования входящих сообщений.", preferredStyle: .alert)
+                result.addAction(UIAlertAction(title: "Понятно", style: .default))
+                self.interfaceInteraction?.presentController(result, nil)
+            } catch {
+                self.presentEXTREMEError(error)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
+
     private func verifyEXTREMEFingerprint() {
         let alert = UIAlertController(title: "EXTREME — проверка отпечатка", message: "Введите ID сопряжения и полный отпечаток, который вы независимо сверили с собеседником.", preferredStyle: .alert)
         alert.addTextField { field in
@@ -423,7 +475,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerID: identity.peerID,
                     fingerprint: fingerprint
                 )
-                let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён. Теперь можно открыть проверенный защищённый сеанс.", preferredStyle: .alert)
+                self.extremeConversation = try client.openConversation(
+                    pairingID: pairingID,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                self.extremeConversationPairingID = pairingID
+                let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Отправка в защищённом режиме будет включена после подключения транспортного и входящего декодирующего контура.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
             } catch {
@@ -6796,6 +6855,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func prepareSwitchToChatLocation(chatLocation: ChatLocation, historyNode: ChatHistoryListNodeImpl, animationDirection: ChatControllerAnimateInnerChatSwitchDirection?) {
+        if self.chatLocation.peerId != chatLocation.peerId {
+            self.extremeConversation = nil
+            self.extremeConversationPairingID = nil
+            if self.extremeMessageMode != .normal {
+                self.setEXTREMEMessageMode(.normal)
+            }
+        }
         self.chatLocation = chatLocation
         if historyNode === self.historyNode {
             historyNode.updateChatLocation(chatLocation: chatLocation)
