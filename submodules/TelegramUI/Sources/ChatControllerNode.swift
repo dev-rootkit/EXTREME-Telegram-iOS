@@ -110,7 +110,6 @@ private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureM
         cancelButton.setTitleColor(.white, for: .normal)
         cancelButton.backgroundColor = UIColor(white: 0.0, alpha: 0.55)
         cancelButton.layer.cornerRadius = 10.0
-        cancelButton.contentEdgeInsets = UIEdgeInsets(top: 10.0, left: 18.0, bottom: 10.0, right: 18.0)
         cancelButton.addTarget(self, action: #selector(self.cancelScan), for: .touchUpInside)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         self.view.addSubview(cancelButton)
@@ -565,6 +564,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Ответить на приглашение", style: .default, handler: { [weak self] _ in
             self?.acceptEXTREMEInvitation()
         }))
+        alert.addAction(UIAlertAction(title: "Сканировать QR-ответ", style: .default, handler: { [weak self] _ in
+            self?.scanEXTREMEInitiatorResponse()
+        }))
         alert.addAction(UIAlertAction(title: "Завершить сопряжение", style: .default, handler: { [weak self] _ in
             self?.completeEXTREMEInitiatorPairing()
         }))
@@ -831,16 +833,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
-    private func scanEXTREMEInvitation() {
+    private func presentEXTREMEQRScanner(onPayload: @escaping (String) -> Void) {
         let presentScanner = { [weak self] in
             guard let self else {
                 return
             }
             let scanner = EXTREMEQRScannerViewController()
             scanner.modalPresentationStyle = .fullScreen
-            scanner.onPayload = { [weak self] payload in
-                self?.finishEXTREMEInvitationResponse(payload)
-            }
+            scanner.onPayload = onPayload
             self.interfaceInteraction?.presentController(scanner, nil)
         }
 
@@ -848,8 +848,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         case .authorized:
             presentScanner()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 DispatchQueue.main.async {
+                    guard let self else {
+                        return
+                    }
                     if granted {
                         presentScanner()
                     } else {
@@ -860,12 +863,44 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         default:
             let alert = UIAlertController(
                 title: "EXTREME — доступ к камере",
-                message: "Разрешите доступ к камере в настройках iOS или вставьте код приглашения вручную.",
+                message: "Разрешите доступ к камере в настройках iOS или используйте ручной обмен кодами.",
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "Понятно", style: .default))
             self.interfaceInteraction?.presentController(alert, nil)
         }
+    }
+
+    private func scanEXTREMEInvitation() {
+        self.presentEXTREMEQRScanner { [weak self] payload in
+            self?.finishEXTREMEInvitationResponse(payload)
+        }
+    }
+
+    private func scanEXTREMEInitiatorResponse() {
+        let alert = UIAlertController(
+            title: "EXTREME — сканировать ответ",
+            message: "Введите ID приглашения, которое вы создали на этом устройстве. Затем отсканируйте QR-код ответа собеседника.",
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "Pairing ID (UUID)"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Сканировать", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let idText = alert?.textFields?.first?.text,
+                  let pairingID = UUID(uuidString: idText) else {
+                self?.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+                return
+            }
+            self.presentEXTREMEQRScanner { [weak self] payload in
+                self?.finishEXTREMEInitiatorPairing(pairingID: pairingID, responsePayload: payload)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
     }
 
     private func finishEXTREMEInvitationResponse(_ payload: String) {
@@ -918,32 +953,39 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                   let idText = alert?.textFields?.first?.text,
                   let pairingID = UUID(uuidString: idText),
                   let payload = alert?.textFields?.dropFirst().first?.text,
-                  !payload.isEmpty,
-                  let client = self.extremeClient else {
+                  !payload.isEmpty else {
                 self?.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
                 return
             }
-            do {
-                let completion = try client.completeInitiatedPairing(
-                    pairingID: pairingID,
-                    responsePayload: payload
-                )
-                let result = UIAlertController(
-                    title: "EXTREME — сопряжение завершено",
-                    message: "ID сопряжения: \(completion.pairingID.uuidString)\n\nСравните этот полный отпечаток с отпечатком собеседника по независимому каналу. Не подтверждайте сопряжение, если они различаются.\n\n\(completion.fingerprint)",
-                    preferredStyle: .alert
-                )
-                result.addAction(UIAlertAction(title: "Скопировать отпечаток", style: .default, handler: { _ in
-                    UIPasteboard.general.string = completion.fingerprint
-                }))
-                result.addAction(UIAlertAction(title: "Готово", style: .cancel))
-                self.interfaceInteraction?.presentController(result, nil)
-            } catch {
-                self.presentEXTREMEError(error)
-            }
+            self.finishEXTREMEInitiatorPairing(pairingID: pairingID, responsePayload: payload)
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func finishEXTREMEInitiatorPairing(pairingID: UUID, responsePayload: String) {
+        guard let client = self.extremeClient else {
+            self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+            return
+        }
+        do {
+            let completion = try client.completeInitiatedPairing(
+                pairingID: pairingID,
+                responsePayload: responsePayload
+            )
+            let result = UIAlertController(
+                title: "EXTREME — сопряжение завершено",
+                message: "ID сопряжения: \(completion.pairingID.uuidString)\n\nСравните этот полный отпечаток с отпечатком собеседника по независимому каналу. Не подтверждайте сопряжение, если они различаются.\n\n\(completion.fingerprint)",
+                preferredStyle: .alert
+            )
+            result.addAction(UIAlertAction(title: "Скопировать отпечаток", style: .default, handler: { _ in
+                UIPasteboard.general.string = completion.fingerprint
+            }))
+            result.addAction(UIAlertAction(title: "Готово", style: .cancel))
+            self.interfaceInteraction?.presentController(result, nil)
+        } catch {
+            self.presentEXTREMEError(error)
+        }
     }
 
     private func openEXTREMEConversation() {
