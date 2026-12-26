@@ -1,4 +1,5 @@
 import Foundation
+import EXTREME
 import UIKit
 import Postbox
 import SwiftSignalKit
@@ -9250,13 +9251,35 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
     
     func sendMessages(_ messages: [EnqueueMessage], media: Bool = false, postpone: Bool = false, commit: Bool = false, presentSchedulePickerInOverlay: Bool = false) {
-        // Central fail-closed boundary: every ordinary EnqueueMessage send path,
-        // including media, stickers, forwarding and scheduled sends, passes here.
-        guard self.chatDisplayNode.extremeMessageMode == .normal else {
-            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Сообщение не отправлено.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(alert, nil)
-            return
+        // Central fail-closed boundary: only a single, already protected text
+        // envelope prepared by ChatControllerNode may pass in an EXTREME mode.
+        if self.chatDisplayNode.extremeMessageMode != .normal {
+            var isAllowedProtectedText = false
+            if !media, !postpone, self.chatLocation.threadId == nil, messages.count == 1,
+               case let .message(text, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, bubbleUpEmojiOrStickersets) = messages[0],
+               attributes.isEmpty,
+               inlineStickers.isEmpty,
+               mediaReference == nil,
+               threadId == nil,
+               replyToMessageId == nil,
+               replyToStoryId == nil,
+               localGroupingKey == nil,
+               bubbleUpEmojiOrStickersets.isEmpty {
+                switch self.chatDisplayNode.extremeMessageMode {
+                case .normal:
+                    isAllowedProtectedText = false
+                case .customEncoding:
+                    isAllowedProtectedText = EXTREMEClient.isCustomEncodedText(text)
+                case .encryption, .encryptionAndCustomEncoding:
+                    isAllowedProtectedText = EXTREMEClient.isProtectedText(text) && !EXTREMEClient.isCustomEncodedText(text)
+                }
+            }
+            guard isAllowedProtectedText else {
+                let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Не удалось подтвердить защищённый текстовый конверт. Сообщение не отправлено.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+                self.interfaceInteraction?.presentController(alert, nil)
+                return
+            }
         }
         if case let .customChatContents(customChatContents) = self.subject {
             customChatContents.enqueueMessages(messages: messages)
