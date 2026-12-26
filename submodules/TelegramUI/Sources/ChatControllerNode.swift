@@ -199,7 +199,7 @@ private final class PendingSwitchToChatLocation {
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     /// Message protection mode selected for the current chat composer.
-    /// This is UI state only; it does not alter outgoing messages yet.
+    /// Only the strict single-text composer route transforms outgoing content.
     enum EXTREMEMessageMode: Equatable {
         case normal
         case customEncoding
