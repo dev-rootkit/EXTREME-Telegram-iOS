@@ -267,7 +267,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private func presentEXTREMEError(_ error: Error) {
         let alert = UIAlertController(
             title: "EXTREME",
-            message: "Операция не выполнена: \\(error)",
+            message: "Операция не выполнена: \(error)",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Понятно", style: .default))
@@ -309,7 +309,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             )
             let alert = UIAlertController(
                 title: "EXTREME — приглашение",
-                message: "ID сопряжения: \\(invitation.pairingID.uuidString)\\n\\nПередайте код собеседнику. Он действует 10 минут и может быть использован один раз. После ответа вернитесь сюда и завершите сопряжение.\\n\\n\\(invitation.payload)",
+                message: "ID сопряжения: \(invitation.pairingID.uuidString)\n\nПередайте код собеседнику. Он действует 10 минут и может быть использован один раз. После ответа вернитесь сюда и завершите сопряжение.\n\n\(invitation.payload)",
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "Скопировать код", style: .default, handler: { _ in
@@ -348,7 +348,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 let completion = try client.completeAcceptedPairing(pairingID: response.pairingID)
                 let result = UIAlertController(
                     title: "EXTREME — ответ готов",
-                    message: "ID сопряжения: \\(response.pairingID.uuidString)\\n\\nПередайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\\n\\nОтвет:\\n\\(response.payload)\\n\\nВаш отпечаток:\\n\\(completion.fingerprint)",
+                    message: "ID сопряжения: \(response.pairingID.uuidString)\n\nПередайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\n\nОтвет:\n\(response.payload)\n\nВаш отпечаток:\n\(completion.fingerprint)",
                     preferredStyle: .alert
                 )
                 result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
@@ -393,7 +393,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 )
                 let result = UIAlertController(
                     title: "EXTREME — сопряжение завершено",
-                    message: "Сравните этот полный отпечаток с отпечатком собеседника по независимому каналу. Не подтверждайте сопряжение, если они различаются.\\n\\n\\(completion.fingerprint)",
+                    message: "ID сопряжения: \(completion.pairingID.uuidString)\n\nСравните этот полный отпечаток с отпечатком собеседника по независимому каналу. Не подтверждайте сопряжение, если они различаются.\n\n\(completion.fingerprint)",
                     preferredStyle: .alert
                 )
                 result.addAction(UIAlertAction(title: "Скопировать отпечаток", style: .default, handler: { _ in
