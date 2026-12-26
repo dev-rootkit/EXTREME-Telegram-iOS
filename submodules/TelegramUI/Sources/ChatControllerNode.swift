@@ -280,6 +280,79 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
+    /// Converts only a single, metadata-free text message. Every unsupported
+    /// composer feature fails closed before the input-clear action is scheduled.
+    private func prepareEXTREMEOutgoingMessages(
+        _ messages: inout [EnqueueMessage],
+        overrideThreadId: Int64?,
+        scheduleTime: Int32?,
+        repeatPeriod: Int32?,
+        postpone: Bool,
+        messageEffect: ChatSendMessageEffect?
+    ) -> Bool {
+        guard self.extremeMessageMode != .normal else {
+            return true
+        }
+        guard messages.count == 1,
+              overrideThreadId == nil,
+              scheduleTime == nil,
+              repeatPeriod == nil,
+              !postpone,
+              messageEffect == nil,
+              self.chatLocation.threadId == nil,
+              self.chatPresentationInterfaceState.interfaceState.forwardMessageIds == nil,
+              self.chatPresentationInterfaceState.interfaceState.replyMessageSubject == nil,
+              self.chatPresentationInterfaceState.editMessageState == nil,
+              self.chatPresentationInterfaceState.sendPaidMessageStars == nil,
+              self.extremePairingIdentity() != nil,
+              case let .message(text, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, bubbleUpEmojiOrStickersets) = messages[0],
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              attributes.isEmpty,
+              inlineStickers.isEmpty,
+              mediaReference == nil,
+              threadId == nil,
+              replyToMessageId == nil,
+              replyToStoryId == nil,
+              localGroupingKey == nil,
+              bubbleUpEmojiOrStickersets.isEmpty,
+              let client = self.extremeClient else {
+            self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+            return false
+        }
+
+        let outgoingMode: EXTREMEOutgoingTextMode
+        switch self.extremeMessageMode {
+        case .normal:
+            return true
+        case .customEncoding:
+            outgoingMode = .customEncoding
+        case .encryption:
+            outgoingMode = .encrypted
+        case .encryptionAndCustomEncoding:
+            outgoingMode = .encryptedAndCustomEncoded
+        }
+
+        do {
+            let protectedText = try client.prepareOutgoingText(text, mode: outgoingMode, in: self.extremeConversation)
+            messages[0] = .message(
+                text: protectedText,
+                attributes: [],
+                inlineStickers: [:],
+                mediaReference: nil,
+                threadId: nil,
+                replyToMessageId: nil,
+                replyToStoryId: nil,
+                localGroupingKey: nil,
+                correlationId: correlationId,
+                bubbleUpEmojiOrStickersets: []
+            )
+            return true
+        } catch {
+            self.presentEXTREMEError(error)
+            return false
+        }
+    }
+
     private func presentEXTREMEPairingMenu() {
         let alert = UIAlertController(title: "EXTREME — сопряжение", message: "Создайте приглашение или обменяйтесь данными сопряжения с собеседником.", preferredStyle: .actionSheet)
         alert.addAction(UIAlertAction(title: "Создать приглашение", style: .default, handler: { [weak self] _ in
@@ -1827,16 +1900,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.textInputPanelNode?.sendMessage = { [weak self] in
             if let self, let controller = self.controller {
-                // Block every composer send route (including scheduled and ephemeral commands)
-                // until EXTREME encryption and receive-side decoding are integrated.
-                guard self.extremeMessageMode == .normal else {
-                    let alert = UIAlertController(
-                        title: "EXTREME — \(self.extremeMessageModeTitle)",
-                        message: "Этот режим ещё не подключён к отправке и получению сообщений. Отправка отменена, чтобы не передать текст открыто.",
-                        preferredStyle: .alert
-                    )
-                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                    self.interfaceInteraction?.presentController(alert, nil)
+                // Protected composer sends use the strict text-only path below.
+                // Bypass scheduled, paid, and ephemeral command routing; the final
+                // message validation still rejects unsupported composer state.
+                if self.extremeMessageMode != .normal {
+                    self.sendCurrentMessage()
                     return
                 }
                 if case .scheduledMessages = self.chatPresentationInterfaceState.subject, self.chatPresentationInterfaceState.editMessageState == nil {
@@ -6143,18 +6211,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
-        // Until the EXTREME transport and receive-side decoder are integrated,
-        // never allow a protected mode to silently fall back to ordinary plaintext.
-        guard self.extremeMessageMode == .normal else {
-            let alert = UIAlertController(
-                title: "EXTREME — \(self.extremeMessageModeTitle)",
-                message: "Этот режим ещё не подключён к отправке и получению сообщений. Отправка отменена, чтобы не передать текст открыто.",
-                preferredStyle: .alert
-            )
-            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(alert, nil)
-            return
-        }
         self.historyNode.justSentTextMessage = true
         
         if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
@@ -6537,6 +6593,16 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             return message.withUpdatedThreadId(overrideThreadId)
                         }
                     }
+                    guard self.prepareEXTREMEOutgoingMessages(
+                        &messages,
+                        overrideThreadId: overrideThreadId,
+                        scheduleTime: scheduleTime,
+                        repeatPeriod: repeatPeriod,
+                        postpone: postpone,
+                        messageEffect: messageEffect
+                    ) else {
+                        return
+                    }
                     
                     var usedCorrelationId: Int64?
                     if !messages.isEmpty, case .message = messages[messages.count - 1] {
@@ -6598,6 +6664,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     // refused (the text stays) by this.
                     if isAccepted {
                         textInputPanelNode?.textMessageEnqueued()
+                        if self.extremeMessageMode != .normal {
+                            self.setEXTREMEMessageMode(.normal)
+                        }
                     } else {
                         // A refused send must never leave a deferred clear action behind. Otherwise an unrelated
                         // history update could clear the user's text, reply, and forward state after the refusal.
