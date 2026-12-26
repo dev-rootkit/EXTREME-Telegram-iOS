@@ -2125,7 +2125,7 @@ private final class NotificationServiceHandler {
                                             var content = content
                                             
                                             let storedMessage = messageId.flatMap(transaction.getMessage)
-                                            if let message = storedMessage, message.text.hasPrefix("EXTREME1:") {
+                                            if let message = storedMessage, (message.text.hasPrefix("EXTREME1:") || message.text.hasPrefix("EXTREMECE1:")) {
                                                 // Notification extensions cannot access the verified in-app session.
                                                 // Preserve the transport ciphertext; never substitute server preview text.
                                                 content.body = message.text
