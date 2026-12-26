@@ -239,6 +239,200 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         self.requestLayout(.immediate)
     }
+
+    private lazy var extremeClient: EXTREMEClient? = try? EXTREMEClient()
+
+    private func extremePairingIdentity() -> EXTREMEChatIdentityParameters? {
+        guard let peerId = self.chatLocation.peerId,
+              peerId != self.context.account.peerId else {
+            return nil
+        }
+        return EXTREMEChatIdentityAdapter.make(context: self.context, peerId: peerId)
+    }
+
+    private func presentEXTREMEError(_ error: Error) {
+        let alert = UIAlertController(
+            title: "EXTREME",
+            message: "Операция не выполнена: \\(error)",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func presentEXTREMEPairingMenu() {
+        let alert = UIAlertController(title: "EXTREME — сопряжение", message: "Создайте приглашение или обменяйтесь данными сопряжения с собеседником.", preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: "Создать приглашение", style: .default, handler: { [weak self] _ in
+            self?.createEXTREMEInvitation()
+        }))
+        alert.addAction(UIAlertAction(title: "Ответить на приглашение", style: .default, handler: { [weak self] _ in
+            self?.acceptEXTREMEInvitation()
+        }))
+        alert.addAction(UIAlertAction(title: "Завершить сопряжение", style: .default, handler: { [weak self] _ in
+            self?.completeEXTREMEInitiatorPairing()
+        }))
+        alert.addAction(UIAlertAction(title: "Проверить отпечаток", style: .default, handler: { [weak self] _ in
+            self?.verifyEXTREMEFingerprint()
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func createEXTREMEInvitation() {
+        guard let client = self.extremeClient,
+              let identity = self.extremePairingIdentity() else {
+            self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+            return
+        }
+        do {
+            let invitation = try client.createPairingInvitation(
+                accountID: identity.accountID,
+                peerNamespace: identity.peerNamespace,
+                peerID: identity.peerID
+            )
+            let alert = UIAlertController(
+                title: "EXTREME — приглашение",
+                message: "Передайте этот код собеседнику. Он действует 10 минут и может быть использован один раз. После ответа вернитесь сюда и завершите сопряжение.\\n\\n\\(invitation.payload)",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Скопировать код", style: .default, handler: { _ in
+                UIPasteboard.general.string = invitation.payload
+            }))
+            alert.addAction(UIAlertAction(title: "Готово", style: .cancel))
+            self.interfaceInteraction?.presentController(alert, nil)
+        } catch {
+            self.presentEXTREMEError(error)
+        }
+    }
+
+    private func acceptEXTREMEInvitation() {
+        let alert = UIAlertController(title: "EXTREME — принять приглашение", message: "Вставьте код приглашения, полученный от собеседника.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Код приглашения"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Продолжить", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let payload = alert?.textFields?.first?.text,
+                  !payload.isEmpty,
+                  let client = self.extremeClient,
+                  let identity = self.extremePairingIdentity() else {
+                self?.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+                return
+            }
+            do {
+                let response = try client.createPairingResponse(
+                    to: payload,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                let completion = try client.completeAcceptedPairing(pairingID: response.pairingID)
+                let result = UIAlertController(
+                    title: "EXTREME — ответ готов",
+                    message: "Передайте собеседнику код ответа. Затем сравните полные отпечатки по независимому каналу.\\n\\nОтвет:\\n\\(response.payload)\\n\\nВаш отпечаток:\\n\\(completion.fingerprint)",
+                    preferredStyle: .alert
+                )
+                result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
+                    UIPasteboard.general.string = response.payload
+                }))
+                result.addAction(UIAlertAction(title: "Готово", style: .cancel))
+                self.interfaceInteraction?.presentController(result, nil)
+            } catch {
+                self.presentEXTREMEError(error)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func completeEXTREMEInitiatorPairing() {
+        let alert = UIAlertController(title: "EXTREME — завершить сопряжение", message: "Введите ID сопряжения и код ответа от собеседника.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Pairing ID (UUID)"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addTextField { field in
+            field.placeholder = "Код ответа"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Завершить", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let idText = alert?.textFields?.first?.text,
+                  let pairingID = UUID(uuidString: idText),
+                  let payload = alert?.textFields?.dropFirst().first?.text,
+                  !payload.isEmpty,
+                  let client = self.extremeClient else {
+                self?.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+                return
+            }
+            do {
+                let completion = try client.completeInitiatedPairing(
+                    pairingID: pairingID,
+                    responsePayload: payload
+                )
+                let result = UIAlertController(
+                    title: "EXTREME — сопряжение завершено",
+                    message: "Сравните этот полный отпечаток с отпечатком собеседника по независимому каналу. Не подтверждайте сопряжение, если они различаются.\\n\\n\\(completion.fingerprint)",
+                    preferredStyle: .alert
+                )
+                result.addAction(UIAlertAction(title: "Скопировать отпечаток", style: .default, handler: { _ in
+                    UIPasteboard.general.string = completion.fingerprint
+                }))
+                result.addAction(UIAlertAction(title: "Готово", style: .cancel))
+                self.interfaceInteraction?.presentController(result, nil)
+            } catch {
+                self.presentEXTREMEError(error)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
+
+    private func verifyEXTREMEFingerprint() {
+        let alert = UIAlertController(title: "EXTREME — проверка отпечатка", message: "Введите ID сопряжения и полный отпечаток, который вы независимо сверили с собеседником.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Pairing ID (UUID)"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addTextField { field in
+            field.placeholder = "Полный отпечаток"
+            field.autocapitalizationType = .allCharacters
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Подтвердить", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let idText = alert?.textFields?.first?.text,
+                  let pairingID = UUID(uuidString: idText),
+                  let fingerprint = alert?.textFields?.dropFirst().first?.text,
+                  !fingerprint.isEmpty,
+                  let client = self.extremeClient,
+                  let identity = self.extremePairingIdentity() else {
+                self?.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+                return
+            }
+            do {
+                try client.verifyPairing(
+                    pairingID: pairingID,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID,
+                    fingerprint: fingerprint
+                )
+                let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён. Теперь можно открыть проверенный защищённый сеанс.", preferredStyle: .alert)
+                result.addAction(UIAlertAction(title: "Понятно", style: .default))
+                self.interfaceInteraction?.presentController(result, nil)
+            } catch {
+                self.presentEXTREMEError(error)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
+    }
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
     private var chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
@@ -1270,6 +1464,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }))
             alert.addAction(UIAlertAction(title: "E+CE", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.encryptionAndCustomEncoding)
+            }))
+            alert.addAction(UIAlertAction(title: "Сопряжение и проверка ключа…", style: .default, handler: { [weak self] _ in
+                self?.presentEXTREMEPairingMenu()
             }))
             alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
             self.interfaceInteraction?.presentController(alert, nil)
