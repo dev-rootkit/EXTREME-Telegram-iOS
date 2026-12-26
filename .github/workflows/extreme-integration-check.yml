@@ -1,9 +1,7 @@
 name: EXTREME Integration Build
 
 on:
-  push:
-    branches:
-      - extreme/integration
+  workflow_dispatch:
 
 permissions:
   contents: read
