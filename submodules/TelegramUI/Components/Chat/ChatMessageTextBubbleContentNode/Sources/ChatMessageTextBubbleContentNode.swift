@@ -427,7 +427,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                     
                     if let subject = item.associatedData.subject, case .messageOptions = subject {
-                    } else if !item.message.text.isEmpty && incoming {
+                    } else if !item.message.text.isEmpty && incoming && !EXTREMEClient.isProtectedText(item.message.text) {
                         if translateToLanguage != nil || isSummarized {
                             isTranslating = true
                         }
