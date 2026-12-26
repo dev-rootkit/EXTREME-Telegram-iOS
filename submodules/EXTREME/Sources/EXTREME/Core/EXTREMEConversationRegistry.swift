@@ -82,6 +82,16 @@ public final class EXTREMEConversationRegistry {
               peerID != 0 else {
             return .unavailable
         }
+        if EXTREMEClient.isCustomEncodedText(text) {
+            do {
+                return .decrypted(try EXTREMEClient.decodeCustomText(text))
+            } catch {
+                return .unavailable
+            }
+        }
+        guard text.hasPrefix("EXTREME1:") else {
+            return .unavailable
+        }
 
         let key = ChatKey(
             accountID: accountID,
