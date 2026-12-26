@@ -3,7 +3,7 @@
 The vendored `Sources/EXTREME` snapshot originated from https://github.com/dev-rootkit/build_2026012024_7373684901 at source tree `b8cebd3102b7fbadf1a632c6ed59ec16f1b497fe`.
 
 Subsequent facade files are synchronized from these upstream revisions:
-- `Core/EXTREMEClient.swift`: `570cf53cfc45ab03af406b5fb0b1440ecf160b57`
+- `Core/EXTREMEClient.swift`: `1443a5547d3073a178cf6b43cd59b0997d5a0b2c`
 - `Core/EXTREMEConversationRegistry.swift`: `407d3a175ed27458611f662571659884bb0d1f51`
 - `KeyManagement/KeyState.swift`: `0ae6644d8184d2f603700eb54467bfef33e00ce5`
 - `Pairing/ScopedConversationSession.swift`: `c07949e7707e2ba43baaf2098239a9dbd1753f12`
