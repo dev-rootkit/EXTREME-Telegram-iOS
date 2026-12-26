@@ -280,6 +280,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
+    private func isScheduledMessagesSubject(_ subject: ChatPresentationInterfaceState.Subject) -> Bool {
+        if case .scheduledMessages = subject {
+            return true
+        }
+        return false
+    }
+
     /// Converts only a single, metadata-free text message. Every unsupported
     /// composer feature fails closed before the input-clear action is scheduled.
     private func prepareEXTREMEOutgoingMessages(
@@ -302,8 +309,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
               self.chatLocation.threadId == nil,
               self.chatPresentationInterfaceState.interfaceState.forwardMessageIds == nil,
               self.chatPresentationInterfaceState.interfaceState.replyMessageSubject == nil,
+              self.chatPresentationInterfaceState.interfaceState.postSuggestionState == nil,
               self.chatPresentationInterfaceState.editMessageState == nil,
               self.chatPresentationInterfaceState.sendPaidMessageStars == nil,
+              !isScheduledMessagesSubject(self.chatPresentationInterfaceState.subject),
               self.extremePairingIdentity() != nil,
               case let .message(text, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, bubbleUpEmojiOrStickersets) = messages[0],
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
