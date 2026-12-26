@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import EXTREME
 import CoreList
 import UIKit
@@ -84,6 +85,94 @@ import MessageWidget
 import ChatCompanion
 import CompanionSettingsScreen
 import TabBarLayout
+
+private final class EXTREMEQRViewController: UIViewController {
+    private let payload: String
+    private let qrImage: UIImage?
+
+    init(payload: String) {
+        self.payload = payload
+        if let data = payload.data(using: .ascii),
+           let filter = CIFilter(name: "CIQRCodeGenerator") {
+            filter.setValue(data, forKey: "inputMessage")
+            filter.setValue("H", forKey: "inputCorrectionLevel")
+            if let output = filter.outputImage {
+                let scaled = output.transformed(by: CGAffineTransform(scaleX: 8.0, y: 8.0))
+                self.qrImage = CIContext().createCGImage(scaled, from: scaled.extent).map(UIImage.init(cgImage:))
+            } else {
+                self.qrImage = nil
+            }
+        } else {
+            self.qrImage = nil
+        }
+        super.init(nibName: nil, bundle: nil)
+        self.modalPresentationStyle = .formSheet
+        self.preferredContentSize = CGSize(width: 340.0, height: 410.0)
+    }
+
+    required init?(coder: NSCoder) {
+        return nil
+    }
+
+    override func loadView() {
+        let root = UIView()
+        root.backgroundColor = .systemBackground
+
+        let imageView = UIImageView(image: self.qrImage)
+        imageView.contentMode = .scaleAspectFit
+        imageView.backgroundColor = .white
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = UILabel()
+        title.text = self.qrImage == nil
+            ? "Не удалось создать QR-код. Используйте ручное копирование приглашения."
+            : "Отсканируйте приглашение на втором устройстве. Код действует 10 минут и используется один раз."
+        title.numberOfLines = 0
+        title.textAlignment = .center
+        title.font = UIFont.systemFont(ofSize: 15.0)
+        title.translatesAutoresizingMaskIntoConstraints = false
+
+        let copyButton = UIButton(type: .system)
+        copyButton.setTitle("Скопировать приглашение", for: .normal)
+        copyButton.addTarget(self, action: #selector(copyInvitation), for: .touchUpInside)
+
+        let closeButton = UIButton(type: .system)
+        closeButton.setTitle("Готово", for: .normal)
+        closeButton.addTarget(self, action: #selector(close), for: .touchUpInside)
+
+        let buttons = UIStackView(arrangedSubviews: [copyButton, closeButton])
+        buttons.axis = .horizontal
+        buttons.alignment = .center
+        buttons.distribution = .fillEqually
+        buttons.spacing = 12.0
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = UIStackView(arrangedSubviews: [imageView, title, buttons])
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 16.0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            imageView.heightAnchor.constraint(equalToConstant: 260.0),
+            stack.leadingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.leadingAnchor, constant: 20.0),
+            stack.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -20.0),
+            stack.centerYAnchor.constraint(equalTo: root.safeAreaLayoutGuide.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: root.safeAreaLayoutGuide.topAnchor, constant: 16.0),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: root.safeAreaLayoutGuide.bottomAnchor, constant: -16.0)
+        ])
+        self.view = root
+    }
+
+    @objc private func copyInvitation() {
+        UIPasteboard.general.string = self.payload
+    }
+
+    @objc private func close() {
+        self.dismiss(animated: true)
+    }
+}
 
 final class VideoNavigationControllerDropContentItem: NavigationControllerDropContentItem {
     let itemNode: OverlayMediaItemNode
@@ -599,6 +688,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 message: "ID сопряжения: \(invitation.pairingID.uuidString)\n\nПередайте код собеседнику. Он действует 10 минут и может быть использован один раз. После ответа вернитесь сюда и завершите сопряжение.\n\n\(invitation.payload)",
                 preferredStyle: .alert
             )
+            alert.addAction(UIAlertAction(title: "Показать QR-код", style: .default, handler: { [weak self] _ in
+                let controller = EXTREMEQRViewController(payload: invitation.payload)
+                self?.interfaceInteraction?.presentController(controller, nil)
+            }))
             alert.addAction(UIAlertAction(title: "Скопировать код", style: .default, handler: { _ in
                 UIPasteboard.general.string = invitation.payload
             }))
