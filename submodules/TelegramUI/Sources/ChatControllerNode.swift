@@ -344,7 +344,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     detail.addAction(UIAlertAction(title: "Готово", style: .cancel))
                     self?.interfaceInteraction?.presentController(detail, nil)
                 }))
-                if key.status == .pending {
+                if key.status == .active {
                     alert.addAction(UIAlertAction(title: "Проверить · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
                         self?.verifyEXTREMEFingerprint()
                     }))
