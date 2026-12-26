@@ -5,5 +5,7 @@ The vendored `Sources/EXTREME` snapshot originated from https://github.com/dev-r
 Subsequent facade files are synchronized from these upstream revisions:
 - `Core/EXTREMEClient.swift`: `bbfb028b76427fc29c47cd5de36bc11fa982764a`
 - `Core/EXTREMEConversationRegistry.swift`: `407d3a175ed27458611f662571659884bb0d1f51`
+- `KeyManagement/KeyState.swift`: `0ae6644d8184d2f603700eb54467bfef33e00ce5`
+- `Pairing/ScopedConversationSession.swift`: `c07949e7707e2ba43baaf2098239a9dbd1753f12`
 
 The upstream source repository currently has no standalone LICENSE file. This notice records provenance and does not grant or change licensing terms. Preserve it when updating this copy. The surrounding Telegram iOS project retains its own licensing and attribution requirements.
