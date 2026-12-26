@@ -1,4 +1,5 @@
 import Foundation
+import EXTREME
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -447,21 +448,21 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
 
-                if EXTREMEClient.isProtectedText(rawText) {
-                    switch resolveEXTREMEMessageText(
-                        rawText,
-                        accountPeerId: item.context.account.peerId,
-                        chatPeerId: item.message.id.peerId
-                    ) {
-                    case let .plain(text):
-                        rawText = text
-                    case let .decrypted(text):
-                        rawText = text
-                        messageEntities = []
-                    case .unavailable:
-                        rawText = "Защищённое сообщение недоступно"
-                        messageEntities = []
-                    }
+                switch resolveEXTREMEMessageText(
+                    rawText,
+                    accountPeerId: item.context.account.peerId,
+                    chatPeerId: item.message.id.peerId
+                ) {
+                case let .plain(text):
+                    rawText = text
+                case let .decrypted(text):
+                    rawText = text
+                    messageEntities = []
+                    isTranslating = false
+                    isSummaryApplied = false
+                case .unavailable:
+                    rawText = "Защищённое сообщение недоступно"
+                    messageEntities = []
                     isTranslating = false
                     isSummaryApplied = false
                 }
