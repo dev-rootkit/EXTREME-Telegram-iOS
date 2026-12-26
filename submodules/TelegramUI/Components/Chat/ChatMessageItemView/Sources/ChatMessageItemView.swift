@@ -128,8 +128,26 @@ public final class ChatMessageAccessibilityData {
                 
                 let (_, _, messageText, _, _, _, _) = chatListItemStrings(strings: item.presentationData.strings, nameDisplayOrder: item.presentationData.nameDisplayOrder, dateTimeFormat: item.presentationData.dateTimeFormat, contentSettings: item.context.currentContentSettings.with { $0 }, messages: [EngineMessage(message)], chatPeer: EngineRenderedPeer(peer: EnginePeer(chatPeer)), accountPeerId: item.context.account.peerId)
                 
-                var text = messageText
-                
+                let resolvedRawMessageText: String
+                let isProtectedMessage: Bool
+                switch resolveEXTREMEMessageText(
+                    resolvedRawMessageText,
+                    accountPeerId: item.context.account.peerId,
+                    chatPeerId: message.id.peerId
+                ) {
+                case let .plain(value):
+                    resolvedRawMessageText = value
+                    isProtectedMessage = false
+                case let .decrypted(value):
+                    resolvedRawMessageText = value
+                    isProtectedMessage = true
+                case .unavailable:
+                    resolvedRawMessageText = "Защищённое сообщение недоступно"
+                    isProtectedMessage = true
+                }
+
+                var text = isProtectedMessage ? resolvedRawMessageText : messageText
+
                 loop: for media in message.media {
                     if let _ = media as? TelegramMediaImage {
                         traits.insert(.image)
@@ -143,10 +161,10 @@ public final class ChatMessageAccessibilityData {
                             label = item.presentationData.strings.VoiceOver_Chat_YourPhoto
                         }
                         text = ""
-                        if !message.text.isEmpty {
+                        if !resolvedRawMessageText.isEmpty {
                             text.append("\n")
                             
-                            text.append(item.presentationData.strings.VoiceOver_Chat_Caption(message.text).string)
+                            text.append(item.presentationData.strings.VoiceOver_Chat_Caption(resolvedRawMessageText).string)
                         }
                     } else if let file = media as? TelegramMediaFile {
                         var isSpecialFile = false
@@ -267,9 +285,9 @@ public final class ChatMessageAccessibilityData {
                             text = "\(file.fileName ?? ""). "
                             text.append(item.presentationData.strings.VoiceOver_Chat_Size(sizeString).string)
                         }
-                        if !message.text.isEmpty {
+                        if !resolvedRawMessageText.isEmpty {
                             text.append("\n")
-                            text.append(item.presentationData.strings.VoiceOver_Chat_Caption(message.text).string)
+                            text.append(item.presentationData.strings.VoiceOver_Chat_Caption(resolvedRawMessageText).string)
                         }
                         break loop
                     } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
@@ -281,7 +299,7 @@ public final class ChatMessageAccessibilityData {
                         if let text = content.text, !text.isEmpty {
                             contentText.append(text)
                         }
-                        text = "\(message.text)\n\(contentText)"
+                        text = "\(resolvedRawMessageText)\n\(contentText)"
                     } else if let contact = media as? TelegramMediaContact {
                         if isIncoming {
                             if announceIncomingAuthors, let authorName = authorName {
@@ -551,7 +569,7 @@ public final class ChatMessageAccessibilityData {
                     if spoilerRanges.contains(where: { $0.lowerBound <= entity.range.lowerBound && $0.upperBound >= entity.range.upperBound }) {
                         continue
                     }
-                    let rawText = Range<String.Index>(NSRange(location: entity.range.lowerBound, length: entity.range.count), in: item.message.text).map { String(item.message.text[$0]) }
+                    let rawText = Range<String.Index>(NSRange(location: entity.range.lowerBound, length: entity.range.count), in: item.resolvedRawMessageText).map { String(item.resolvedRawMessageText[$0]) }
                     let text = rawText.flatMap { rawText in
                         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
                         return text.isEmpty ? nil : text
@@ -561,10 +579,10 @@ public final class ChatMessageAccessibilityData {
                     switch entity.type {
                         case .Url:
                             if let rawText, let text {
-                                links.append(ChatMessageAccessibilityLink(text: text, url: rawText, concealed: !doesUrlMatchText(url: rawText, text: rawText, fullText: item.message.text)))
+                                links.append(ChatMessageAccessibilityLink(text: text, url: rawText, concealed: !doesUrlMatchText(url: rawText, text: rawText, fullText: item.resolvedRawMessageText)))
                             }
                         case let .TextUrl(url):
-                            links.append(ChatMessageAccessibilityLink(text: text ?? url, url: url, concealed: !doesUrlMatchText(url: url, text: rawText ?? "", fullText: item.message.text)))
+                            links.append(ChatMessageAccessibilityLink(text: text ?? url, url: url, concealed: !doesUrlMatchText(url: url, text: rawText ?? "", fullText: item.resolvedRawMessageText)))
                         default:
                             break
                     }
