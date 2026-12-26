@@ -426,12 +426,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 return
             }
             do {
-                self.extremeConversation = try client.openConversation(
+                let conversation = try client.openConversation(
                     pairingID: pairingID,
                     accountID: identity.accountID,
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID
                 )
+                try EXTREMEConversationRegistry.shared.register(
+                    client: client,
+                    conversation: conversation,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                self.extremeConversation = conversation
                 self.extremeConversationPairingID = pairingID
                 let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. Отправка останется заблокированной до завершения интеграции защищённого транспорта и декодирования входящих сообщений.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
@@ -475,12 +483,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerID: identity.peerID,
                     fingerprint: fingerprint
                 )
-                self.extremeConversation = try client.openConversation(
+                let conversation = try client.openConversation(
                     pairingID: pairingID,
                     accountID: identity.accountID,
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID
                 )
+                try EXTREMEConversationRegistry.shared.register(
+                    client: client,
+                    conversation: conversation,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                self.extremeConversation = conversation
                 self.extremeConversationPairingID = pairingID
                 let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Отправка в защищённом режиме будет включена после подключения транспортного и входящего декодирующего контура.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
