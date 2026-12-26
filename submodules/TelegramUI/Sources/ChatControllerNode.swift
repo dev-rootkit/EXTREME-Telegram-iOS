@@ -594,7 +594,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
             do {
                 let conversation = try client.openConversation(
-                    pairingID: resolvedPairingID,
+                    pairingID: pairingID,
                     accountID: identity.accountID,
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID
@@ -607,7 +607,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerID: identity.peerID
                 )
                 self.extremeConversation = conversation
-                self.extremeConversationPairingID = resolvedPairingID
+                self.extremeConversationPairingID = pairingID
                 let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. Отправка останется заблокированной до завершения интеграции защищённого транспорта и декодирования входящих сообщений.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
