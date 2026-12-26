@@ -4,6 +4,7 @@ import CoreImage
 import EXTREME
 import CoreList
 import UIKit
+import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Postbox
 import SwiftSignalKit
@@ -392,6 +393,22 @@ private final class PendingSwitchToChatLocation {
     }
 }
 
+private final class EXTREMEBackupPickerDelegate: NSObject, UIDocumentPickerDelegate {
+    private let completion: (URL?) -> Void
+
+    init(completion: @escaping (URL?) -> Void) {
+        self.completion = completion
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        self.completion(urls.first)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        self.completion(nil)
+    }
+}
+
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     /// Message protection mode selected for the current chat composer.
     /// Only the strict single-text composer route transforms outgoing content.
@@ -456,6 +473,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     private var extremeConversation: EXTREMEConversation?
     private var extremeConversationPairingID: UUID?
+    private var extremeBackupPickerDelegate: EXTREMEBackupPickerDelegate?
 
     private func extremePairingIdentity() -> EXTREMEChatIdentityParameters? {
         guard let peerId = self.chatLocation.peerId,
@@ -695,6 +713,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }))
                 }
             }
+            alert.addAction(UIAlertAction(title: "Импортировать .extremekey…", style: .default, handler: { [weak self] _ in
+                self?.chooseEXTREMEBackupFile()
+            }))
             alert.addAction(UIAlertAction(title: "Создать ключ для ротации", style: .default, handler: { [weak self] _ in
                 // The old key remains active until the replacement is paired and verified.
                 self?.createEXTREMEInvitation()
@@ -726,6 +747,80 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         } catch {
             self.presentEXTREMEError(error)
         }
+    }
+
+    private func chooseEXTREMEBackupFile() {
+        let delegate = EXTREMEBackupPickerDelegate { [weak self] url in
+            guard let self else { return }
+            self.extremeBackupPickerDelegate = nil
+            guard let url else { return }
+            self.importEXTREMEKey(at: url)
+        }
+        self.extremeBackupPickerDelegate = delegate
+        let fileType = UTType(filenameExtension: "extremekey") ?? .data
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [fileType], asCopy: true)
+        picker.delegate = delegate
+        self.interfaceInteraction?.presentController(picker, nil)
+    }
+
+    private func importEXTREMEKey(at url: URL) {
+        let data: Data
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        do {
+            data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        } catch {
+            self.presentEXTREMEError(error)
+            return
+        }
+
+        let alert = UIAlertController(
+            title: "Импорт .extremekey",
+            message: "Введите пароль файла. После проверки ключ будет привязан к текущему Telegram-чату. Существующие ключи не будут перезаписаны.",
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "Пароль файла"
+            field.isSecureTextEntry = true
+            field.autocorrectionType = .no
+            field.autocapitalizationType = .none
+        }
+        alert.addAction(UIAlertAction(title: "Импортировать", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self,
+                  let password = alert?.textFields?.first?.text,
+                  password.utf8.count >= 12,
+                  let client = self.extremeClient,
+                  let identity = self.extremePairingIdentity() else {
+                self?.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+                return
+            }
+            do {
+                let imported = try client.importKey(
+                    data,
+                    password: password,
+                    accountID: identity.accountID,
+                    peerNamespace: identity.peerNamespace,
+                    peerID: identity.peerID
+                )
+                let result = UIAlertController(
+                    title: "Ключ импортирован",
+                    message: "Статус: \(imported.status.rawValue)\nОтпечаток: \(imported.fingerprint)\n\nКлюч и pairing-запись восстановлены для этого чата.",
+                    preferredStyle: .alert
+                )
+                result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
+                    self?.presentEXTREMEKeyManager()
+                }))
+                self.interfaceInteraction?.presentController(result, nil)
+            } catch {
+                self.presentEXTREMEError(error)
+            }
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.interfaceInteraction?.presentController(alert, nil)
     }
 
     private func exportEXTREMEKey(_ keyID: String) {
