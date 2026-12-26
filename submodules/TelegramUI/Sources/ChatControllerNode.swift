@@ -652,7 +652,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     fingerprint: fingerprint
                 )
                 let conversation = try client.openConversation(
-                    pairingID: pairingID,
+                    pairingID: resolvedPairingID,
                     accountID: identity.accountID,
                     peerNamespace: identity.peerNamespace,
                     peerID: identity.peerID
@@ -665,7 +665,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     peerID: identity.peerID
                 )
                 self.extremeConversation = conversation
-                self.extremeConversationPairingID = pairingID
+                self.extremeConversationPairingID = resolvedPairingID
                 let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Отправка в защищённом режиме будет включена после подключения транспортного и входящего декодирующего контура.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
