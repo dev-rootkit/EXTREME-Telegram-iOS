@@ -11,6 +11,8 @@ Subsequent facade files are synchronized from these upstream revisions:
 - `Cryptography/EncryptionAlgorithmPreferenceStore.swift`: `6d7d0e2ef19c58c2f712e4bb9ccb8772ae3754f4`
 - `KeyManagement/KeyManager.swift`: `5e0be6937fa82abe81766fef8e4b272761e60d0b`
 - `KeyManagement/KeyExportService.swift`: `f990be42e11126cad1e4afbb224aeef39c1a22f9`
+- `KeyManagement/KeyExportService.swift`: upstream v2 authenticated backup/import implementation (`4cf14cb945f24b549b7f0380bd60195b051c57eb`), vendored in fork commit `a6934a19fd4d9f5ee2e51db8db65dbe9459b17ce`.
+- `Core/EXTREMEClient.swift`: upstream authenticated import/export API (`9dee816484552c64c4fa60208ab9ceac0e67687e`), adapted to preserve fork-local outgoing APIs in fork commit `7223c56bc7803623efaf91f30dc77dda1072f70f`.
 
 Fork-local additions on `extreme/integration` (not represented by an upstream revision):
 - `Core/EXTREMEClient.swift`: adds the `EXTREMECE1:` reversible Custom Encoding transport API (fork commit `51dfd7199ae7f1682d62cfa5b05857b0a20498e7`), a unified `prepareOutgoingText` API for CE, E, and E+CE modes (fork commit `ab34b15c4d152c429faa8aef89da6026c65eef89`), and serializes message encryption/decryption with pairing and key-state mutations (fork commit `aa2406b2aaafefcb6509aaf0b3fd5a1470091d2c`).
