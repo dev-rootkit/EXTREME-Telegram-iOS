@@ -529,6 +529,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public var customSecondaryLeftAction: LeftAction?
     /// Optional SF Symbol or bundle image name for the EXTREME secondary action.
     public var customSecondaryLeftActionIconName: String?
+    public var customSecondaryLeftActionTitle: String?
     public var customRightAction: RightAction?
     public var customSecondaryRightAction: RightAction?
     public var customSendColor: UIColor?
@@ -2956,6 +2957,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 component: AnyComponent(InputIconButtonComponent(
                     theme: interfaceState.theme,
                     name: secondaryButton.name,
+                    overlayText: self.customSecondaryLeftActionTitle,
                     action: action
                 )),
                 environment: {},
