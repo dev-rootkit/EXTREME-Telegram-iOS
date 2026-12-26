@@ -13,6 +13,13 @@ public enum EXTREMEProtectedMode {
     case encryptedAndCustomEncoded
 }
 
+/// All non-Normal composer modes supported by the text transport.
+public enum EXTREMEOutgoingTextMode {
+    case customEncoding
+    case encrypted
+    case encryptedAndCustomEncoded
+}
+
 
 /// Global algorithm preference for newly encrypted messages.
 /// The algorithm identifier is stored in each message envelope, so changing
@@ -633,6 +640,30 @@ public final class EXTREMEClient {
             )
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    /// Prepares a composer payload for one of the EXTREME text modes.
+    /// CE is reversible obfuscation only; encrypted modes require a verified conversation.
+    /// This method never falls back to plaintext.
+    public func prepareOutgoingText(
+        _ plaintext: String,
+        mode: EXTREMEOutgoingTextMode,
+        in conversation: EXTREMEConversation? = nil
+    ) throws -> String {
+        switch mode {
+        case .customEncoding:
+            return try Self.encodeCustomText(plaintext)
+        case .encrypted:
+            guard let conversation else {
+                throw EXTREMEClientError.pairingNotVerified
+            }
+            return try self.protectText(plaintext, in: conversation, mode: .encrypted)
+        case .encryptedAndCustomEncoded:
+            guard let conversation else {
+                throw EXTREMEClientError.pairingNotVerified
+            }
+            return try self.protectText(plaintext, in: conversation, mode: .encryptedAndCustomEncoded)
         }
     }
 
