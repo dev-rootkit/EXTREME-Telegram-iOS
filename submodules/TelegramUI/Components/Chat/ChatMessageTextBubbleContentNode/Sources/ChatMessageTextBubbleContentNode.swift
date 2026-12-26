@@ -446,6 +446,25 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                         }
                     }
                 }
+
+                if EXTREMEClient.isProtectedText(rawText) {
+                    switch resolveEXTREMEMessageText(
+                        rawText,
+                        accountPeerId: item.context.account.peerId,
+                        chatPeerId: item.message.id.peerId
+                    ) {
+                    case let .plain(text):
+                        rawText = text
+                    case let .decrypted(text):
+                        rawText = text
+                        messageEntities = []
+                    case .unavailable:
+                        rawText = "Защищённое сообщение недоступно"
+                        messageEntities = []
+                    }
+                    isTranslating = false
+                    isSummaryApplied = false
+                }
                 
                 
                 if incoming && item.associatedData.isSuspiciousPeer, let entities = messageEntities {
