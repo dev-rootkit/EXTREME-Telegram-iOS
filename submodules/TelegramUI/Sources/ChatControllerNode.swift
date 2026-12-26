@@ -4,7 +4,6 @@ import CoreImage
 import EXTREME
 import CoreList
 import UIKit
-import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Postbox
 import SwiftSignalKit
@@ -757,8 +756,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.importEXTREMEKey(at: url)
         }
         self.extremeBackupPickerDelegate = delegate
-        let fileType = UTType(filenameExtension: "extremekey") ?? .data
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [fileType], asCopy: true)
+        let picker = UIDocumentPickerViewController(documentTypes: ["public.data"], in: .import)
         picker.delegate = delegate
         self.interfaceInteraction?.presentController(picker, nil)
     }
