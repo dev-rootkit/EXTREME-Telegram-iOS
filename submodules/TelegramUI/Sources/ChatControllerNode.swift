@@ -1529,18 +1529,44 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             guard let self else {
                 return
             }
-            let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: nil, preferredStyle: .actionSheet)
-            alert.addAction(UIAlertAction(title: "Normal", style: .default, handler: { [weak self] _ in
+            let selectedAlgorithm = self.extremeClient?.encryptionAlgorithm
+            let algorithmTitle: String
+            switch selectedAlgorithm {
+            case .aes256GCM:
+                algorithmTitle = "AES-256-GCM"
+            default:
+                algorithmTitle = "ChaCha20-Poly1305"
+            }
+            let alert = UIAlertController(
+                title: "EXTREME — \(self.extremeMessageModeTitle)\\nАлгоритм: \(algorithmTitle)",
+                message: nil,
+                preferredStyle: .actionSheet
+            )
+            alert.addAction(UIAlertAction(title: "Normal — Normal", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.normal)
             }))
             alert.addAction(UIAlertAction(title: "CE — Custom Encoding", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.customEncoding)
             }))
-            alert.addAction(UIAlertAction(title: "E — Encryption", style: .default, handler: { [weak self] _ in
+            alert.addAction(UIAlertAction(title: "E — Encrypted", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.encryption)
             }))
-            alert.addAction(UIAlertAction(title: "E+CE", style: .default, handler: { [weak self] _ in
+            alert.addAction(UIAlertAction(title: "E+CE — Encrypted + Custom Encoding", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.encryptionAndCustomEncoding)
+            }))
+            alert.addAction(UIAlertAction(title: "Алгоритм: ChaCha20-Poly1305", style: .default, handler: { [weak self] _ in
+                guard let client = self?.extremeClient else {
+                    self?.presentEXTREMEError(EXTREMEClientError.persistenceUnavailable)
+                    return
+                }
+                client.encryptionAlgorithm = .chaCha20Poly1305
+            }))
+            alert.addAction(UIAlertAction(title: "Алгоритм: AES-256-GCM", style: .default, handler: { [weak self] _ in
+                guard let client = self?.extremeClient else {
+                    self?.presentEXTREMEError(EXTREMEClientError.persistenceUnavailable)
+                    return
+                }
+                client.encryptionAlgorithm = .aes256GCM
             }))
             alert.addAction(UIAlertAction(title: "Сопряжение и проверка ключа…", style: .default, handler: { [weak self] _ in
                 self?.presentEXTREMEPairingMenu()
