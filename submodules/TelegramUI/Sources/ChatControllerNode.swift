@@ -770,6 +770,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }
         do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let fileSize = (attributes[.size] as? NSNumber)?.intValue,
+                  fileSize > 0,
+                  fileSize <= 1_048_576 else {
+                self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+                return
+            }
             data = try Data(contentsOf: url, options: [.mappedIfSafe])
         } catch {
             self.presentEXTREMEError(error)
@@ -853,7 +860,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 )
                 let fileURL = FileManager.default.temporaryDirectory
                     .appendingPathComponent("EXTREME-\(keyID).extremekey")
-                try data.write(to: fileURL, options: .atomic)
+                do {
+                    try data.write(to: fileURL, options: .atomic)
+                    // Keep the exported secret unavailable while the device is locked.
+                    try FileManager.default.setAttributes(
+                        [.protectionKey: FileProtectionType.complete],
+                        ofItemAtPath: fileURL.path
+                    )
+                } catch {
+                    try? FileManager.default.removeItem(at: fileURL)
+                    throw error
+                }
                 let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
                 activity.completionWithItemsHandler = { _, _, _, _ in
                     try? FileManager.default.removeItem(at: fileURL)
