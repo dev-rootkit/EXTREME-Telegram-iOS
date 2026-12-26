@@ -89,6 +89,7 @@ import TabBarLayout
 
 private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     private let captureSession = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "EXTREME.qr-scanner.session")
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var didCapture = false
     private let statusLabel = UILabel()
@@ -146,7 +147,7 @@ private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureM
             preview.videoGravity = .resizeAspectFill
             self.view.layer.insertSublayer(preview, at: 0)
             self.previewLayer = preview
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self.sessionQueue.async { [weak self] in
                 self?.captureSession.startRunning()
             }
         } catch {
@@ -171,7 +172,7 @@ private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureM
             return
         }
         self.didCapture = true
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        self.sessionQueue.async { [weak self] in
             self?.captureSession.stopRunning()
             DispatchQueue.main.async {
                 guard let self else {
@@ -185,7 +186,7 @@ private final class EXTREMEQRScannerViewController: UIViewController, AVCaptureM
     }
 
     @objc private func cancelScan() {
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        self.sessionQueue.async { [weak self] in
             self?.captureSession.stopRunning()
         }
         self.dismiss(animated: true)
