@@ -4,6 +4,7 @@ import CoreImage
 import EXTREME
 import CoreList
 import UIKit
+import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Postbox
 import SwiftSignalKit
@@ -533,7 +534,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                self.interfaceInteraction?.presentController(alert, nil)
+                self.presentEXTREMEController(alert)
                 return
             }
         }
@@ -577,6 +578,41 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         return EXTREMEChatIdentityAdapter.make(context: self.context, peerId: peerId)
     }
 
+    func presentEXTREMENotice(_ message: String) {
+        let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+        self.presentEXTREMEController(alert)
+    }
+
+    // ChatPanelInterfaceInteraction only accepts Display.ViewController.
+    // Present UIKit sheets in the chat's own window after the preceding sheet closes.
+    private func presentEXTREMEController(_ modal: UIViewController) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isNodeLoaded, var presenter = self.view.window?.rootViewController else {
+                return
+            }
+            while let next = presenter.presentedViewController {
+                if next.isBeingDismissed {
+                    if let coordinator = next.transitionCoordinator {
+                        coordinator.animate(alongsideTransition: nil, completion: { [weak self] context in
+                            if !context.isCancelled {
+                                self?.presentEXTREMEController(modal)
+                            }
+                        })
+                    }
+                    return
+                }
+                presenter = next
+            }
+            if let popover = modal.popoverPresentationController, popover.sourceView == nil {
+                popover.sourceView = self.view
+                popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(modal, animated: true)
+        }
+    }
+
     private func presentEXTREMEError(_ error: Error) {
         let alert = UIAlertController(
             title: "EXTREME",
@@ -584,7 +620,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     /// Converts only a single, metadata-free text message. Every unsupported
@@ -705,7 +741,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self?.cancelEXTREMEPairing()
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func cancelEXTREMEPairing() {
@@ -734,10 +770,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 preferredStyle: .alert
             )
             result.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(result, nil)
+            self.presentEXTREMEController(result)
         }))
         alert.addAction(UIAlertAction(title: "Назад", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func presentEXTREMEKeyManager() {
@@ -782,7 +818,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         UIPasteboard.general.string = key.fingerprint
                     }))
                     detail.addAction(UIAlertAction(title: "Готово", style: .cancel))
-                    self?.interfaceInteraction?.presentController(detail, nil)
+                    self?.presentEXTREMEController(detail)
                 }))
                 if key.status == .active {
                     alert.addAction(UIAlertAction(title: "Проверить · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
@@ -843,11 +879,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         }
                     }))
                     confirmation.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-                    self.interfaceInteraction?.presentController(confirmation, nil)
+                    self.presentEXTREMEController(confirmation)
                 }))
             }
             alert.addAction(UIAlertAction(title: "Готово", style: .cancel))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.presentEXTREMEController(alert)
         } catch {
             self.presentEXTREMEError(error)
         }
@@ -861,9 +897,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.importEXTREMEKey(at: url)
         }
         self.extremeBackupPickerDelegate = delegate
-        let picker = UIDocumentPickerViewController(documentTypes: ["public.data"], in: .import)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
         picker.delegate = delegate
-        self.interfaceInteraction?.presentController(picker, nil)
+        self.presentEXTREMEController(picker)
     }
 
     private func importEXTREMEKey(at url: URL) {
@@ -925,7 +961,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func exportEXTREMEKey(_ keyID: String) {
@@ -989,13 +1025,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     popover.sourceView = self.view
                     popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
                 }
-                self.interfaceInteraction?.presentController(activity, nil)
+                self.presentEXTREMEController(activity)
             } catch {
                 self.presentEXTREMEError(error)
             }
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func createEXTREMEInvitation() {
@@ -1017,13 +1053,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             )
             alert.addAction(UIAlertAction(title: "Показать QR-код", style: .default, handler: { [weak self] _ in
                 let controller = EXTREMEQRViewController(payload: invitation.payload)
-                self?.interfaceInteraction?.presentController(controller, nil)
+                self?.presentEXTREMEController(controller)
             }))
             alert.addAction(UIAlertAction(title: "Скопировать код", style: .default, handler: { _ in
                 UIPasteboard.general.string = invitation.payload
             }))
             alert.addAction(UIAlertAction(title: "Готово", style: .cancel))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.presentEXTREMEController(alert)
         } catch {
             self.presentEXTREMEError(error)
         }
@@ -1045,7 +1081,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.finishEXTREMEInvitationResponse(payload)
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func presentEXTREMEQRScanner(onPayload: @escaping (String) -> Void) {
@@ -1056,7 +1092,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let scanner = EXTREMEQRScannerViewController()
             scanner.modalPresentationStyle = .fullScreen
             scanner.onPayload = onPayload
-            self.interfaceInteraction?.presentController(scanner, nil)
+            self.presentEXTREMEController(scanner)
         }
 
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -1082,7 +1118,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.presentEXTREMEController(alert)
         }
     }
 
@@ -1115,7 +1151,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func finishEXTREMEInvitationResponse(_ payload: String) {
@@ -1139,13 +1175,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             )
             result.addAction(UIAlertAction(title: "Показать QR ответа", style: .default, handler: { [weak self] _ in
                 let controller = EXTREMEQRViewController(payload: response.payload)
-                self?.interfaceInteraction?.presentController(controller, nil)
+                self?.presentEXTREMEController(controller)
             }))
             result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
                 UIPasteboard.general.string = response.payload
             }))
             result.addAction(UIAlertAction(title: "Готово", style: .cancel))
-            self.interfaceInteraction?.presentController(result, nil)
+            self.presentEXTREMEController(result)
         } catch {
             self.presentEXTREMEError(error)
         }
@@ -1175,7 +1211,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.finishEXTREMEInitiatorPairing(pairingID: pairingID, responsePayload: payload)
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func finishEXTREMEInitiatorPairing(pairingID: UUID, responsePayload: String) {
@@ -1197,7 +1233,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 UIPasteboard.general.string = completion.fingerprint
             }))
             result.addAction(UIAlertAction(title: "Готово", style: .cancel))
-            self.interfaceInteraction?.presentController(result, nil)
+            self.presentEXTREMEController(result)
         } catch {
             self.presentEXTREMEError(error)
         }
@@ -1234,7 +1270,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             result.addAction(UIAlertAction(title: "Done", style: .default, handler: { [weak self] _ in
                 if restoredStatus != nil { self?.presentEXTREMEKeyManager() }
             }))
-            self.interfaceInteraction?.presentController(result, nil)
+            self.presentEXTREMEController(result)
         } catch {
             self.presentEXTREMEError(error)
         }
@@ -1289,7 +1325,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         self.openEXTREMEConversation()
                     }))
                     alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-                    self.interfaceInteraction?.presentController(alert, nil)
+                    self.presentEXTREMEController(alert)
                 } catch {
                     self.presentEXTREMEError(error)
                 }
@@ -1314,7 +1350,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.openEXTREMEConversation(pairingID: id)
         }))
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
 
     private func verifyEXTREMEFingerprint(pairingID: UUID? = nil) {
@@ -1367,13 +1403,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.refreshEXTREMEVisibleMessages()
                 let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Можно отправлять одно обычное текстовое сообщение в режимах E и E+CE. Вложения, ответы, пересылки и другие способы отправки пока заблокированы.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
-                self.interfaceInteraction?.presentController(result, nil)
+                self.presentEXTREMEController(result)
             } catch {
                 self.presentEXTREMEError(error)
             }
         }))
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.interfaceInteraction?.presentController(alert, nil)
+        self.presentEXTREMEController(alert)
     }
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
@@ -2438,7 +2474,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 self?.presentEXTREMEPairingMenu()
             }))
             alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.presentEXTREMEController(alert)
         })
         self.textInputPanelNode?.mediaItemViewFactory = { items, existing in
             // In-place update: reuse the existing container (surviving photo/video cells keep their bound fetch,
@@ -6549,9 +6585,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                                 return
                             }
                             guard self.extremeMessageMode == .normal else {
-                                let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Планирование отменено.", preferredStyle: .alert)
-                                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                                self.interfaceInteraction?.presentController(alert, nil)
+                                self.presentEXTREMENotice("Этот режим ещё не подключён к защищённой отправке. Планирование отменено.")
                                 return
                             }
                             let content = chatInputContent(fromDocument: document, media: media, emojiFiles: emojiFiles)
@@ -6719,9 +6753,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                                     return
                                 }
                                 guard self.extremeMessageMode == .normal else {
-                                    let alert = UIAlertController(title: "EXTREME — \(self.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Планирование отменено.", preferredStyle: .alert)
-                                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                                    self.interfaceInteraction?.presentController(alert, nil)
+                                    self.presentEXTREMENotice("Этот режим ещё не подключён к защищённой отправке. Планирование отменено.")
                                     return
                                 }
                                 controller.updateChatPresentationInterfaceState(animated: true, interactive: true, { state in
@@ -6813,7 +6845,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 guard let self, self.extremeAttemptId == pending else { return }
                 self.endEXTREMEAttempt()
             }))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.presentEXTREMEController(alert)
             return
         }
         let submittedMode = self.extremeMessageMode

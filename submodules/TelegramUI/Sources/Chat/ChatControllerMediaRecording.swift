@@ -712,9 +712,7 @@ extension ChatControllerImpl {
     ) {
         // Voice/video recordings enqueue directly and bypass the regular sendMessages boundary.
         guard self.chatDisplayNode.extremeMessageMode == .normal else {
-            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка голосовых и видеосообщений в выбранном режиме пока не поддерживается. Запись не отправлена.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.chatDisplayNode.presentEXTREMENotice("Отправка голосовых и видеосообщений в выбранном режиме пока не поддерживается. Запись не отправлена.")
             return
         }
         self.chatDisplayNode.updateRecordedMediaDeleted(false)

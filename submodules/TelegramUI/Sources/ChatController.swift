@@ -2536,9 +2536,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             if let self {
                 if let _ = self.presentationInterfaceState.interfaceState.mediaDraftState {
                     guard self.chatDisplayNode.extremeMessageMode == .normal else {
-                        let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Голосовые и видеосообщения пока не поддерживаются в защищённом режиме. Запись не отправлена.", preferredStyle: .alert)
-                        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                        self.interfaceInteraction?.presentController(alert, nil)
+                        self.chatDisplayNode.presentEXTREMENotice("Голосовые и видеосообщения пока не поддерживаются в защищённом режиме. Запись не отправлена.")
                         return
                     }
                     self.sendMediaRecording(silentPosting: silentPosting, messageEffect: messageEffect)
@@ -2560,9 +2558,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 return
             }
             guard strongSelf.chatDisplayNode.extremeMessageMode == .normal else {
-                let alert = UIAlertController(title: "EXTREME — \(strongSelf.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Отправка отменена.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                strongSelf.interfaceInteraction?.presentController(alert, nil)
+                strongSelf.chatDisplayNode.presentEXTREMENotice("Этот режим ещё не подключён к защищённой отправке. Отправка отменена.")
                 return
             }
             
@@ -2604,9 +2600,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 return false
             }
             guard strongSelf.chatDisplayNode.extremeMessageMode == .normal else {
-                let alert = UIAlertController(title: "EXTREME — \(strongSelf.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка стикеров в выбранном режиме пока не поддерживается. Стикер не отправлен.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                strongSelf.interfaceInteraction?.presentController(alert, nil)
+                strongSelf.chatDisplayNode.presentEXTREMENotice("Отправка стикеров в выбранном режиме пока не поддерживается. Стикер не отправлен.")
                 return false
             }
             
@@ -2886,9 +2880,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }, sendGif: { [weak self] fileReference, sourceView, sourceRect, silentPosting, schedule in
             if let strongSelf = self {
                 guard strongSelf.chatDisplayNode.extremeMessageMode == .normal else {
-                    let alert = UIAlertController(title: "EXTREME — \(strongSelf.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка GIF в выбранном режиме пока не поддерживается. GIF не отправлена.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                    strongSelf.interfaceInteraction?.presentController(alert, nil)
+                    strongSelf.chatDisplayNode.presentEXTREMENotice("Отправка GIF в выбранном режиме пока не поддерживается. GIF не отправлена.")
                     return false
                 }
                 if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
@@ -4268,9 +4260,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                     return
                                 }
                                 guard self.chatDisplayNode.extremeMessageMode == .normal else {
-                                    let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Повторная отправка в защищённом режиме пока недоступна. Действие отменено.", preferredStyle: .alert)
-                                    alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                                    self.interfaceInteraction?.presentController(alert, nil)
+                                    self.chatDisplayNode.presentEXTREMENotice("Повторная отправка в защищённом режиме пока недоступна. Действие отменено.")
                                     return
                                 }
                                 let _ = resendMessages(account: self.context.account, messageIds: selectedGroup.map({ $0.id })).startStandalone()
@@ -4288,9 +4278,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                         return
                                     }
                                     guard self.chatDisplayNode.extremeMessageMode == .normal else {
-                                        let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Повторная отправка в защищённом режиме пока недоступна. Действие отменено.", preferredStyle: .alert)
-                                        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                                        self.interfaceInteraction?.presentController(alert, nil)
+                                        self.chatDisplayNode.presentEXTREMENotice("Повторная отправка в защищённом режиме пока недоступна. Действие отменено.")
                                         return
                                     }
                                     let _ = resendMessages(account: self.context.account, messageIds: messages.map({ $0.id })).startStandalone()
@@ -4622,9 +4610,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 return
             }
             guard self.chatDisplayNode.extremeMessageMode == .normal else {
-                let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Этот режим ещё не подключён к защищённой отправке. Планирование отменено.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                self.interfaceInteraction?.presentController(alert, nil)
+                self.chatDisplayNode.presentEXTREMENotice("Этот режим ещё не подключён к защищённой отправке. Планирование отменено.")
                 return
             }
             guard !self.presentAccountFrozenInfoIfNeeded(delay: true) else {
@@ -4658,9 +4644,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 return
             }
             guard self.chatDisplayNode.extremeMessageMode == .normal else {
-                let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка запланированных сообщений в защищённом режиме пока недоступна. Действие отменено.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                self.interfaceInteraction?.presentController(alert, nil)
+                self.chatDisplayNode.presentEXTREMENotice("Отправка запланированных сообщений в защищённом режиме пока недоступна. Действие отменено.")
                 return
             }
             guard !self.presentAccountFrozenInfoIfNeeded(delay: true) else {
@@ -4814,7 +4798,17 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                         completion(nil)
                     }
                 } else {
-                    self.updateChatPresentationInterfaceState(animated: true, interactive: true, { $0.updatedInterfaceState({ $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil) }) }, completion: completion)
+                    let clearReply: (ChatInterfaceState) -> ChatInterfaceState = { state in
+                        let withoutReply = state.withUpdatedReplyMessageSubject(nil)
+                        let withoutEffect = withoutReply.withUpdatedSendMessageEffect(nil)
+                        return withoutEffect.withUpdatedPostSuggestionState(nil)
+                    }
+                    let update: (ChatPresentationInterfaceState) -> ChatPresentationInterfaceState = { state in
+                        return state.updatedInterfaceState(clearReply)
+                    }
+                    self.updateChatPresentationInterfaceState(animated: true, interactive: true, update, completion: { transition in
+                        completion(transition)
+                    })
                 }
             }
         }, displayImportedMessageTooltip: { [weak self] _ in
@@ -9288,9 +9282,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 }
             }
             guard isAllowedProtectedText else {
-                let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Не удалось подтвердить защищённый текстовый конверт. Сообщение не отправлено.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-                self.interfaceInteraction?.presentController(alert, nil)
+                self.chatDisplayNode.presentEXTREMENotice("Не удалось подтвердить защищённый текстовый конверт. Сообщение не отправлено.")
                 return
             }
         }
@@ -9420,9 +9412,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         // Media uploads have their own enqueue pipeline and do not pass through sendMessages.
         // Keep the same fail-closed rule at this second shared outgoing boundary.
         guard self.chatDisplayNode.extremeMessageMode == .normal else {
-            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка медиафайлов в выбранном режиме пока не поддерживается. Файл не отправлен.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.chatDisplayNode.presentEXTREMENotice("Отправка медиафайлов в выбранном режиме пока не поддерживается. Файл не отправлен.")
             return
         }
         var animateTransition = true
@@ -9660,9 +9650,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     func enqueueChatContextResult(_ results: ChatContextResultCollection, _ result: ChatContextResult, hideVia: Bool = false, closeMediaInput: Bool = false, silentPosting: Bool = false, scheduleTime: Int32? = nil, resetTextInputState: Bool = true, postpone: Bool = false) {
         // Inline bot results use a dedicated engine enqueue path, not sendMessages.
         guard self.chatDisplayNode.extremeMessageMode == .normal else {
-            let alert = UIAlertController(title: "EXTREME — \(self.chatDisplayNode.extremeMessageModeTitle)", message: "Отправка результата бота в выбранном режиме пока не поддерживается. Действие отменено.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self.interfaceInteraction?.presentController(alert, nil)
+            self.chatDisplayNode.presentEXTREMENotice("Отправка результата бота в выбранном режиме пока не поддерживается. Действие отменено.")
             return
         }
         if !canSendMessagesToChat(self.presentationInterfaceState) {
