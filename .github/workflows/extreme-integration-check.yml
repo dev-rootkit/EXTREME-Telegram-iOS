@@ -11,7 +11,8 @@ permissions:
 jobs:
   tests:
     name: EXTREME Swift package tests
-    runs-on: macos-latest
+    runs-on: macos-26-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,20 +22,32 @@ jobs:
       - run: swift test
   build:
     name: Build Telegram iOS with EXTREME
-    runs-on: macos-latest
+    runs-on: xcode-27
+    timeout-minutes: 350
     steps:
-      - name: Checkout repository and submodules
-        uses: actions/checkout@v4
+      - name: Check macOS and installed Xcode versions
+        run: |
+          sw_vers
+          uname -m
+          df -h "$RUNNER_TEMP"
+          ls -d /Applications/Xcode*.app
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 27
+
+      - uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Select pinned Xcode
         run: |
-          ls -d /Applications/Xcode*.app
           XCODE_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
           xcodebuild -version
+          xcodebuild -version | grep -Fx "Xcode $XCODE_VERSION"
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Fetch submodules
+        run: git submodule update --init --recursive --jobs 4
 
       - name: Build unsigned iOS app
         run: |
@@ -55,3 +68,16 @@ jobs:
             --codesigningInformationPath=build-system/fake-codesigning \
             --configuration=release_arm64 \
             --buildNumber="$BUILD_NUMBER"
+
+      - name: Verify IPA
+        run: |
+          test -s bazel-bin/Telegram/Telegram.ipa
+          unzip -tq bazel-bin/Telegram/Telegram.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXTREME-release-arm64-test
+          path: bazel-bin/Telegram/Telegram.ipa
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
