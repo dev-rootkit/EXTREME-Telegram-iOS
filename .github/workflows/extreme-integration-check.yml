@@ -1,12 +1,24 @@
 name: EXTREME Integration Build
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ['ci/extreme-f3fcfc2-20261228']
+    paths: ['.github/workflows/extreme-integration-check.yml']
 
 permissions:
   contents: read
 
 jobs:
+  tests:
+    name: EXTREME Swift package tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: dev-rootkit/build_2026012024_7373684901
+          ref: 05fdcb06cef296dd444e994395702fb89159e3f9
+          persist-credentials: false
+      - run: swift test
   build:
     name: Build Telegram iOS with EXTREME
     runs-on: macos-latest
@@ -19,6 +31,7 @@ jobs:
 
       - name: Select pinned Xcode
         run: |
+          ls -d /Applications/Xcode*.app
           XCODE_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
           xcodebuild -version
