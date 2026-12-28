@@ -11,6 +11,20 @@ BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
 COMMIT_COUNT=$(git rev-list --count HEAD)
 BUILD_NUMBER=$((COMMIT_COUNT + BUILD_NUMBER_OFFSET))
 
+# Keep the upstream App Store configuration untouched. Bazel derives the
+# extension IDs and app group from this build's bundle ID.
+EXTREME_ID=com.devrootkit.extreme
+CONFIG="$BAZEL_USER_ROOT/extreme.json"
+python3 - "$CONFIG" "$EXTREME_ID" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+config = json.loads(Path("build-system/appstore-configuration.json").read_text())
+config["bundle_id"] = sys.argv[2]
+Path(sys.argv[1]).write_text(json.dumps(config))
+PY
+
 # Omit the profile embedding action only in this unsigned CI checkout.
 python3 - <<'PY'
 from pathlib import Path
@@ -42,15 +56,37 @@ fi
 python3 -u build-system/Make/Make.py \
   "${make_args[@]}" \
   "${build_args[@]}" \
-  --configurationPath="build-system/appstore-configuration.json" \
-  --codesigningInformationPath=build-system/fake-codesigning \
+  --configurationPath="$CONFIG" \
+  --xcodeManagedCodesigning \
   --configuration=release_arm64 \
   --buildNumber="$BUILD_NUMBER"
 test -s bazel-bin/Telegram/Telegram.ipa
 unzip -tq bazel-bin/Telegram/Telegram.ipa
-if unzip -Z1 bazel-bin/Telegram/Telegram.ipa | grep -E '/embedded\.mobileprovision$'; then
-  echo "Unexpected embedded provisioning profile in unsigned archive" >&2
-  exit 1
-fi
+python3 - "$EXTREME_ID" <<'PY'
+import plistlib
+import re
+import sys
+import zipfile
+
+expected = sys.argv[1]
+with zipfile.ZipFile("bazel-bin/Telegram/Telegram.ipa") as ipa:
+    names = ipa.namelist()
+    if any(n.endswith("/embedded.mobileprovision") for n in names):
+        raise SystemExit("Unexpected embedded provisioning profile")
+    apps = [n for n in names if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n)]
+    if len(apps) != 1:
+        raise SystemExit("Expected one top-level app")
+    info = plistlib.loads(ipa.read(apps[0]))
+    if info.get("CFBundleIdentifier") != expected or info.get("CFBundleDisplayName") != "EXTREME":
+        raise SystemExit("Unexpected EXTREME app identifier or display name")
+    seen = {expected}
+    for path in names:
+        if path.endswith((".appex/Info.plist", ".app/Info.plist")) and path != apps[0]:
+            identifier = plistlib.loads(ipa.read(path)).get("CFBundleIdentifier", "")
+            if not identifier.startswith(expected + ".") or identifier in seen:
+                raise SystemExit(f"Invalid or duplicate bundle identifier in {path}: {identifier}")
+            seen.add(identifier)
+    print("Verified bundle IDs:", sorted(seen))
+PY
 mkdir -p build-artifacts
 cp bazel-bin/Telegram/Telegram.ipa build-artifacts/EXTREME.ipa
