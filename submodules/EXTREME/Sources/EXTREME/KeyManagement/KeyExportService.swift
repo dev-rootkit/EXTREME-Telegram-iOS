@@ -179,7 +179,7 @@ final class KeyExportService {
                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
                         iterations,
                         derivedBytes.bindMemory(to: UInt8.self).baseAddress!,
-                        derived.count
+                        derivedBytes.count
                     )
                 }
             }
