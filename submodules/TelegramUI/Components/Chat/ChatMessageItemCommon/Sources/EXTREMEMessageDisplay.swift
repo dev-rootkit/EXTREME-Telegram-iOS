@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 import EXTREME
 
 /// Resolves an EXTREME transport envelope for a specific local Telegram chat.
@@ -7,8 +7,8 @@ import EXTREME
 /// plaintext or raw envelope when the verified conversation is unavailable.
 public func resolveEXTREMEMessageText(
     _ text: String,
-    accountPeerId: PeerId,
-    chatPeerId: PeerId
+    accountPeerId: EnginePeer.Id,
+    chatPeerId: EnginePeer.Id
 ) -> EXTREMEDisplayTextResult {
     guard EXTREMEClient.isProtectedText(text) else {
         return .plain(text)
