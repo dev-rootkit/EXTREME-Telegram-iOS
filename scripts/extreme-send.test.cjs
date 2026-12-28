@@ -52,3 +52,15 @@ test('protected composer cannot transfer plaintext into a thread draft', () => {
     assert.ok(gate >= 0 && transfer > gate)
     assert.match(controller.slice(gate, transfer), /completion\?\(\)\s+return/)
 })
+
+const registry = read('submodules/EXTREME/Sources/EXTREME/Core/EXTREMEConversationRegistry.swift')
+test('registration and protected sending both check the selected chat', () => {
+    assert.match(registry, /conversation\.matches\(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID\)/)
+    const prepare = node.slice(node.indexOf('private func prepareEXTREMEOutgoingMessages'), node.indexOf('private func presentEXTREMEPairingMenu'))
+    assert.match(prepare, /extremeConversation\?\.matches\([\s\S]+invalidIdentity\)[\s\S]+return false[\s\S]+client\.prepareOutgoingText/)
+})
+test('opening a saved pairing reuses the validated client path', () => {
+    assert.match(node, /openEXTREMEConversation\(pairingID: choice.pairingID\)/)
+    const open = node.slice(node.indexOf('private func openEXTREMEConversation(pairingID:'), node.indexOf('private func refreshEXTREMEVisibleMessages'))
+    assert.match(open, /try client\.openConversation\([\s\S]+try EXTREMEConversationRegistry.shared.register\([\s\S]+refreshEXTREMEVisibleMessages\(\)/)
+})

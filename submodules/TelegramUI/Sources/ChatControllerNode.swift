@@ -632,6 +632,16 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             return false
         }
 
+        if self.extremeMessageMode == .encryption || self.extremeMessageMode == .encryptionAndCustomEncoding {
+            guard let identity = self.extremePairingIdentity(),
+                  self.extremeConversation?.matches(
+                    accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID
+                  ) == true else {
+                self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+                return false
+            }
+        }
+
         let outgoingMode: EXTREMEOutgoingTextMode
         switch self.extremeMessageMode {
         case .normal:
@@ -685,8 +695,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         alert.addAction(UIAlertAction(title: "Проверить отпечаток", style: .default, handler: { [weak self] _ in
             self?.verifyEXTREMEFingerprint()
         }))
-        alert.addAction(UIAlertAction(title: "Открыть проверенный чат", style: .default, handler: { [weak self] _ in
-            self?.openEXTREMEConversation()
+        alert.addAction(UIAlertAction(title: "Open verified chat", style: .default, handler: { [weak self] _ in
+            self?.chooseEXTREMESavedPairing()
         }))
         alert.addAction(UIAlertAction(title: "Менеджер ключей", style: .default, handler: { [weak self] _ in
             self?.presentEXTREMEKeyManager()
@@ -1215,13 +1225,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             )
             self.extremeConversation = conversation
             self.extremeConversationPairingID = pairingID
+            self.refreshEXTREMEVisibleMessages()
             let result = UIAlertController(
-                title: "Ключ импортирован",
-                message: "Проверенная связка восстановлена. Статус ключа: \(restoredStatus?.rawValue ?? "Verified"). Отпечаток ключа сохранён. Чат открыт для доступных операций.",
+                title: restoredStatus == nil ? "Verified chat opened" : "Key imported",
+                message: restoredStatus.map { "Key status: \($0.rawValue)" } ?? "The selected pairing is open. Only active verified keys can send messages.",
                 preferredStyle: .alert
             )
-            result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
-                self?.presentEXTREMEKeyManager()
+            result.addAction(UIAlertAction(title: "Done", style: .default, handler: { [weak self] _ in
+                if restoredStatus != nil { self?.presentEXTREMEKeyManager() }
             }))
             self.interfaceInteraction?.presentController(result, nil)
         } catch {
@@ -1229,46 +1240,80 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    private func refreshEXTREMEVisibleMessages() {
+        var ids: [MessageId] = []
+        self.historyNode.forEachVisibleMessageItemNode { node in
+            if let message = node.item?.message, message.text.hasPrefix("EXTREME1:") {
+                ids.append(message.id)
+            }
+        }
+        for id in ids {
+            self.historyNode.requestMessageUpdate(id)
+        }
+    }
+
+    private func chooseEXTREMESavedPairing() {
+        guard self.extremeAttemptId == nil else {
+            self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+            return
+        }
+        guard let identity = self.extremePairingIdentity(), let client = self.extremeClient else {
+            self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+            return
+        }
+        let peer = self.chatLocation.peerId
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Swift.Result<[EXTREMESavedPairing], Error> {
+                try client.savedPairings(
+                    accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID
+                )
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.chatLocation.peerId == peer else { return }
+                do {
+                    let choices = try result.get()
+                    let alert = UIAlertController(
+                        title: "Open verified chat",
+                        message: choices.isEmpty ? "No verified pairing found for this chat." : "Choose the pairing fingerprint for this chat.",
+                        preferredStyle: .actionSheet
+                    )
+                    for choice in choices {
+                        let label = choice.canEncrypt ? "Verified" : "History only"
+                        alert.addAction(UIAlertAction(title: "\(label) · \(choice.fingerprint)", style: .default, handler: { [weak self] _ in
+                            guard let self, self.chatLocation.peerId == peer else { return }
+                            self.openEXTREMEConversation(pairingID: choice.pairingID)
+                        }))
+                    }
+                    alert.addAction(UIAlertAction(title: "Enter pairing ID manually", style: .default, handler: { [weak self] _ in
+                        guard let self, self.chatLocation.peerId == peer else { return }
+                        self.openEXTREMEConversation()
+                    }))
+                    alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                    self.interfaceInteraction?.presentController(alert, nil)
+                } catch {
+                    self.presentEXTREMEError(error)
+                }
+            }
+        }
+    }
+
     private func openEXTREMEConversation() {
-        let alert = UIAlertController(title: "EXTREME — открыть проверенный чат", message: "Введите ID ранее подтверждённого сопряжения.", preferredStyle: .alert)
+        let peer = self.chatLocation.peerId
+        let alert = UIAlertController(title: "Open verified chat", message: "Enter the previously verified pairing ID.", preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "Pairing ID (UUID)"
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: "Открыть", style: .default, handler: { [weak self, weak alert] _ in
-            guard let self,
-                  let idText = alert?.textFields?.first?.text,
-                  let pairingID = UUID(uuidString: idText),
-                  let client = self.extremeClient,
-                  let identity = self.extremePairingIdentity() else {
-                self?.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
+        alert.addAction(UIAlertAction(title: "Open", style: .default, handler: { [weak self, weak alert] _ in
+            guard let self, self.chatLocation.peerId == peer else { return }
+            guard let text = alert?.textFields?.first?.text, let id = UUID(uuidString: text) else {
+                self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
                 return
             }
-            do {
-                let conversation = try client.openConversation(
-                    pairingID: pairingID,
-                    accountID: identity.accountID,
-                    peerNamespace: identity.peerNamespace,
-                    peerID: identity.peerID
-                )
-                try EXTREMEConversationRegistry.shared.register(
-                    client: client,
-                    conversation: conversation,
-                    accountID: identity.accountID,
-                    peerNamespace: identity.peerNamespace,
-                    peerID: identity.peerID
-                )
-                self.extremeConversation = conversation
-                self.extremeConversationPairingID = pairingID
-                let result = UIAlertController(title: "EXTREME", message: "Проверенный чат открыт. В защищённом режиме доступна только отправка одного обычного текстового сообщения без вложений, ответа, пересылки и дополнительных атрибутов. Остальные способы отправки остаются заблокированными.", preferredStyle: .alert)
-                result.addAction(UIAlertAction(title: "Понятно", style: .default))
-                self.interfaceInteraction?.presentController(result, nil)
-            } catch {
-                self.presentEXTREMEError(error)
-            }
+            self.openEXTREMEConversation(pairingID: id)
         }))
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         self.interfaceInteraction?.presentController(alert, nil)
     }
 
@@ -1319,6 +1364,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 )
                 self.extremeConversation = conversation
                 self.extremeConversationPairingID = resolvedPairingID
+            self.refreshEXTREMEVisibleMessages()
                 let result = UIAlertController(title: "EXTREME", message: "Отпечаток подтверждён, проверенный чат открыт. Можно отправлять одно обычное текстовое сообщение в режимах E и E+CE. Вложения, ответы, пересылки и другие способы отправки пока заблокированы.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "Понятно", style: .default))
                 self.interfaceInteraction?.presentController(result, nil)
