@@ -3,91 +3,102 @@ name: EXTREME Integration Build
 on:
   push:
     branches: ['ci/extreme-f3fcfc2-20261228']
-    paths: ['.github/workflows/extreme-integration-check.yml']
+    paths:
+      - '.github/workflows/extreme-integration-check.yml'
+      - 'build-system/Make/BuildExtremeUnsigned.sh'
+      - 'submodules/TelegramUI/Sources/ChatController*.swift'
+      - 'submodules/TelegramUI/Sources/Chat/ChatController*.swift'
+      - 'submodules/EXTREME/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: extreme-ios-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  tests:
-    name: EXTREME Swift package tests
-    runs-on: macos-26-intel
-    timeout-minutes: 15
+  syntax:
+    name: Parse Swift and validate build script
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: submodules/EXTREME/Sources
           persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          path: suite
-          repository: dev-rootkit/build_2026012024_7373684901
-          ref: 05fdcb06cef296dd444e994395702fb89159e3f9
-          persist-credentials: false
-      - name: Test the EXTREME sources linked by Telegram
-        run: |
+          sparse-checkout: |
+            submodules/TelegramUI/Sources/Chat
+            submodules/EXTREME/Sources
+            build-system/Make
+      - run: |
           set -euo pipefail
-          package=$(mktemp -d)
-          cp -R suite/Package.swift suite/Tests submodules/EXTREME/Sources "$package/"
-          swift test --package-path "$package"
+          bash -n build-system/Make/BuildExtremeUnsigned.sh
+          swiftc -frontend -parse \
+            submodules/TelegramUI/Sources/ChatController{,ForwardMessages,Node}.swift \
+            submodules/TelegramUI/Sources/Chat/ChatController{LoadDisplayNode,MediaRecording}.swift
+          find submodules/EXTREME/Sources -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
+
   build:
-    name: Build Telegram iOS with EXTREME
+    name: Build unsigned Telegram IPA
     runs-on: xcode-27
     timeout-minutes: 350
     steps:
-      - name: Check macOS and installed Xcode versions
-        run: |
-          sw_vers
-          uname -m
-          df -h "$RUNNER_TEMP"
-          ls -d /Applications/Xcode*.app
-          test "$(sw_vers -productVersion | cut -d. -f1)" = 27
-
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
-
       - name: Select pinned Xcode
         run: |
-          XCODE_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          xcodebuild -version
-          xcodebuild -version | grep -Fx "Xcode $XCODE_VERSION"
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          sudo xcode-select -s "/Applications/Xcode_${version}.app/Contents/Developer"
+          sw_vers
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 27
+          xcodebuild -version | grep -Fx "Xcode $version"
           xcrun --sdk iphoneos --show-sdk-version
-
-      - name: Fetch submodules
-        run: git submodule update --init --recursive --jobs 4
-
-      - name: Build unsigned iOS app
+          df -h .
+      - name: Prepare Metal and compile a shader
         run: |
           set -euo pipefail
-          SOURCE_DIR="$GITHUB_WORKSPACE"
-          BAZEL_USER_ROOT="$RUNNER_TEMP/_bazel_extreme"
-
-          BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
-          APP_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')
-          COMMIT_COUNT=$(git rev-list --count HEAD)
-          BUILD_NUMBER=$((COMMIT_COUNT + BUILD_NUMBER_OFFSET))
-
-          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
-          python3 -u build-system/Make/Make.py \
-            --bazelUserRoot="$BAZEL_USER_ROOT" \
-            build \
-            --configurationPath="build-system/appstore-configuration.json" \
-            --codesigningInformationPath=build-system/fake-codesigning \
-            --configuration=release_arm64 \
-            --buildNumber="$BUILD_NUMBER"
-
-      - name: Verify IPA
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --kill-cache
+          fi
+          xcrun metal --version
+          probe=$(mktemp -d)
+          xcrun metal -c -target air64-apple-ios15.0 -ffast-math -o "$probe/storyBlob.air" \
+            submodules/TelegramUI/Components/Stories/StoryPeerListComponent/MetalResources/storyBlob.metal
+          xcrun metallib "$probe/storyBlob.air" -o "$probe/storyBlob.metallib"
+          test -s "$probe/storyBlob.metallib"
+      - name: Test integrated EXTREME sources
         run: |
-          test -s bazel-bin/Telegram/Telegram.ipa
-          unzip -tq bazel-bin/Telegram/Telegram.ipa
-
+          set -euo pipefail
+          package=$(mktemp -d)
+          git -C "$package" init -q
+          git -C "$package" fetch --depth 1 https://github.com/dev-rootkit/build_2026012024_7373684901.git 05fdcb06cef296dd444e994395702fb89159e3f9
+          git -C "$package" checkout --detach FETCH_HEAD
+          integrated=$(mktemp -d)
+          cp -R "$package/Package.swift" "$package/Tests" submodules/EXTREME/Sources "$integrated/"
+          swift test --package-path "$integrated"
+      - name: Fetch dependencies
+        run: git submodule update --init --recursive --jobs 4
+      - name: Compile Telegram and check unsigned IPA
+        run: |
+          set -euo pipefail
+          bash build-system/Make/BuildExtremeUnsigned.sh 2>&1 | tee "$RUNNER_TEMP/telegram-build.log"
+      - name: Summarize compiler failures
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/telegram-build.log"
+          if [[ -f "$log" ]]; then
+            echo '### Compiler diagnostics' >> "$GITHUB_STEP_SUMMARY"
+            grep -Ei 'error:|fatal:|no space left|command not found' "$log" | cut -c1-350 | awk '!seen[$0]++ && n++ < 60 { print "    " $0 }' >> "$GITHUB_STEP_SUMMARY" || true
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: EXTREME-release-arm64-test
-          path: bazel-bin/Telegram/Telegram.ipa
+          name: EXTREME-unsigned-arm64
+          path: build-artifacts/EXTREME.ipa
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
