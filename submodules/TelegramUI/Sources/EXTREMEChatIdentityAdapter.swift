@@ -1,6 +1,5 @@
 import Foundation
 import AccountContext
-import Postbox
 import TelegramCore
 import EXTREME
 
@@ -15,7 +14,7 @@ struct EXTREMEChatIdentityParameters {
 enum EXTREMEChatIdentityAdapter {
     static func make(
         context: AccountContext,
-        peerId: PeerId
+        peerId: EnginePeer.Id
     ) -> EXTREMEChatIdentityParameters? {
         let namespace: EXTREMEPeerNamespace
         switch peerId.namespace {
