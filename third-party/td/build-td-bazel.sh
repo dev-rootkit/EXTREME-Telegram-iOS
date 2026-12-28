@@ -19,11 +19,20 @@ options="$options -DIOS_DEPLOYMENT_TARGET=13.0"
 
 cd "$BUILD_DIR"
 
+# Bazel's action PATH omits /usr/sbin. Never pass an unbounded -j to make.
+jobs=$(/usr/sbin/sysctl -n hw.ncpu 2>/dev/null || echo 2)
+case "$jobs" in
+  ''|0|*[!0-9]*) jobs=2 ;;
+esac
+
+# CMake can discover Homebrew ccache outside PATH, but TD invokes it by name.
+ccache=$(command -v ccache || echo OFF)
+
 # Generate source files
 mkdir native-build
 cd native-build
-cmake -DTD_GENERATE_SOURCE_FILES=ON ../td
-cmake --build . -- -j$(sysctl -n hw.ncpu)
+cmake -DCCACHE_FOUND:FILEPATH="$ccache" -DTD_GENERATE_SOURCE_FILES=ON ../td
+cmake --build . -- -j"$jobs"
 cd ..
 
 if [ "$ARCH" = "arm64" ]; then
@@ -53,5 +62,5 @@ echo "set(CMAKE_SYSTEM_NAME Darwin)" >> toolchain.cmake
 echo "set(CMAKE_SYSTEM_PROCESSOR aarch64)" >> toolchain.cmake
 echo "set(CMAKE_C_COMPILER $(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang)" >> toolchain.cmake
 
-cmake -G"Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=toolchain.cmake -DCMAKE_OSX_SYSROOT=${IOS_SYSROOT[0]} ../td $options
-make tde2e -j$(sysctl -n hw.ncpu)
+cmake -DCCACHE_FOUND:FILEPATH="$ccache" -G"Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=toolchain.cmake -DCMAKE_OSX_SYSROOT=${IOS_SYSROOT[0]} ../td $options
+make tde2e -j"$jobs"
