@@ -1,0 +1,35 @@
+// Run from the repository root with node --test scripts/extreme-send.test.cjs.
+// Source wiring checks only. Run device scenarios before treating delivery as verified.
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const read = path => require('node:fs').readFileSync(path, 'utf8')
+const node = read('submodules/TelegramUI/Sources/ChatControllerNode.swift')
+const display = read('submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift')
+const manager = read('submodules/TelegramCore/Sources/State/PendingMessageManager.swift')
+const route = node.slice(node.indexOf('private func sendEXTREMEText'), node.indexOf('var extremeMessageMode:'))
+const failures = node.slice(node.indexOf('func extremeEnqueued('), node.indexOf('private func sendEXTREMEText'))
+test('delivery carries the original enqueue token', () => {
+    assert.match(manager, /event\.outgoingCorrelationId = .*OutgoingMessageInfoAttribute.*correlationId/)
+    assert.match(manager, /subscriber\(\[event\]\)/)
+    assert.match(route, /outgoingCorrelationId == id/)
+    assert.match(route, /id\.peerId == peerId/)
+    assert.match(route, /Namespaces\.Message\.Cloud && !\$0\.isPendingProcessing/)
+})
+test('subscription precedes enqueue and only matching delivery resets the mode', () => {
+    const parts = route.split('if self.sendMessages(')
+    assert.equal(parts.length, 2)
+    assert.match(parts[0], /deliveredMessageEvents[\s\S]+isEXTREMEAttempt\(id\)[\s\S]+setEXTREMEMessageMode\(\.normal\)/)
+    assert.doesNotMatch(parts[1], /setEXTREMEMessageMode|panel.text =/)
+    assert.match(node, /sendEXTREMEText\(messages,.*\n\s*return/)
+})
+test('new draft and peer changes invalidate an earlier submit', () => {
+    assert.match(route, /extremeDraftRevision == revision/)
+    assert.match(route, /inputText\.isEqual\(to: draft\)/)
+    assert.match(node, /chatLocation.peerId != chatLocation.peerId \{\s*self.endEXTREMEAttempt\(\)/)
+})
+test('failure is message-specific and preserves input', () => {
+    assert.match(display, /extremeEnqueued\(protectedId, localId: messageIds.count == 1/)
+    assert.match(failures, /pendingMessageStatus\(localId\)/)
+    assert.match(failures, /getMessage\(localId\).*\.Failed/)
+    assert.doesNotMatch(failures, /setEXTREMEMessageMode|panel.text =|failedMessageEvents/)
+})

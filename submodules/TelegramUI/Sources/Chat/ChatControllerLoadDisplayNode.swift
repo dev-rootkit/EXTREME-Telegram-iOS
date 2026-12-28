@@ -1079,8 +1079,17 @@ extension ChatControllerImpl {
                     }
                 }
                 
+                let attemptId = correlationIds.count == 1 ? correlationIds.first : nil
+                let protectedId = attemptId.flatMap { strongSelf.chatDisplayNode.isEXTREMEAttempt($0) ? $0 : nil }
                 let _ = (strongSelf.shouldDivertMessagesToScheduled(messages: transformedMessages)
                 |> deliverOnMainQueue).start(next: { shouldDivert in
+                    if let protectedId {
+                        guard strongSelf.chatDisplayNode.isEXTREMEAttempt(protectedId) else { return }
+                        if shouldDivert {
+                            strongSelf.chatDisplayNode.extremeEnqueued(protectedId, localId: nil)
+                            return
+                        }
+                    }
                     let signal: Signal<[EngineMessage.Id?], NoError>
                     var shouldOpenScheduledMessages = false
                     if forwardSourcePeerIds.count > 1 {
@@ -1130,6 +1139,9 @@ extension ChatControllerImpl {
                     
                     let _ = (signal
                     |> deliverOnMainQueue).startStandalone(next: { messageIds in
+                        if let protectedId {
+                            self?.chatDisplayNode.extremeEnqueued(protectedId, localId: messageIds.count == 1 ? messageIds[0] : nil)
+                        }
                         guard let strongSelf = self else {
                             return
                         }

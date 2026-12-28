@@ -126,6 +126,8 @@ public func sendMessageReasonForError(_ error: String) -> PendingMessageFailureR
 }
 
 public struct PeerPendingMessageDelivered {
+    /// Original enqueue token, including when a short server response lacks a full API message.
+    public var outgoingCorrelationId: Int64? = nil
     public var id: EngineMessage.Id
     public var isSilent: Bool
     public var isPendingProcessing: Bool
@@ -2254,8 +2256,10 @@ public final class PendingMessageManager {
             queue.async {
                 if let strongSelf = self {
                     if let context = strongSelf.peerSummaryContexts[message.id.peerId] {
+                        var event = pendingMessageDelivered
+                        event.outgoingCorrelationId = (message.attributes.first(where: { $0 is OutgoingMessageInfoAttribute }) as? OutgoingMessageInfoAttribute)?.correlationId
                         for subscriber in context.messageDeliveredSubscribers.copyItems() {
-                            subscriber([pendingMessageDelivered])
+                            subscriber([event])
                         }
                     }
                 }

@@ -426,6 +426,82 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         case encryptionAndCustomEncoding
     }
 
+    // Only the single-text route owns this token. A peer-wide failure or a
+    // disappearing local ID is never sufficient evidence of delivery.
+    private var extremeAttemptId: Int64?
+    private var extremeDraftRevision: UInt64 = 0
+    private let extremeDelivery = MetaDisposable()
+    private let extremeFailure = MetaDisposable()
+
+    func isEXTREMEAttempt(_ id: Int64) -> Bool {
+        return self.extremeAttemptId == id
+    }
+
+    private func endEXTREMEAttempt() {
+        self.extremeAttemptId = nil
+        self.extremeDelivery.set(nil)
+        self.extremeFailure.set(nil)
+    }
+
+    func extremeEnqueued(_ id: Int64, localId: MessageId?) {
+        guard self.isEXTREMEAttempt(id) else { return }
+        guard let localId, localId.peerId == self.chatLocation.peerId else {
+            self.endEXTREMEAttempt()
+            self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+            return
+        }
+        let account = self.context.account
+        self.extremeFailure.set((account.pendingMessageManager.pendingMessageStatus(localId)
+        |> deliverOnMainQueue).start(next: { [weak self] status, reason in
+            guard let self, self.isEXTREMEAttempt(id) else { return }
+            if reason != nil {
+                self.endEXTREMEAttempt()
+            } else if status == nil {
+                // Initial nil can precede registration. A failure may also have
+                // reached Postbox before we subscribed to the local ID.
+                let _ = (account.postbox.transaction { transaction -> Bool in
+                    return transaction.getMessage(localId)?.flags.contains(.Failed) == true
+                }
+                |> deliverOnMainQueue).startStandalone(next: { [weak self] failed in
+                    guard let self, failed, self.isEXTREMEAttempt(id) else { return }
+                    self.endEXTREMEAttempt()
+                })
+            }
+        }))
+    }
+
+    private func sendEXTREMEText(_ messages: [EnqueueMessage], id: Int64, silent: Bool?, panel: ChatTextInputPanelNode, completion: () -> Void) {
+        guard let peerId = self.chatLocation.peerId, self.extremeAttemptId == nil else { return }
+        let draft = NSAttributedString(attributedString: panel.inputTextState.inputText)
+        let revision = self.extremeDraftRevision
+        let mode = self.extremeMessageMode
+        self.extremeAttemptId = id
+        self.extremeDelivery.set((self.context.account.pendingMessageManager.deliveredMessageEvents(peerId: peerId)
+        |> deliverOnMainQueue).start(next: { [weak self, weak panel] events in
+            guard let self, self.isEXTREMEAttempt(id), events.contains(where: {
+                $0.outgoingCorrelationId == id && $0.id.peerId == peerId &&
+                $0.id.namespace == Namespaces.Message.Cloud && !$0.isPendingProcessing
+            }) else { return }
+            self.endEXTREMEAttempt()
+            let state = self.chatPresentationInterfaceState.interfaceState
+            guard let panel, self.inputPanelNode === panel, self.chatLocation.peerId == peerId,
+                  self.extremeDraftRevision == revision, self.extremeMessageMode == mode,
+                  state.replyMessageSubject == nil, state.forwardMessageIds == nil,
+                  state.editMessage == nil, state.postSuggestionState == nil,
+                  state.sendMessageEffect == nil,
+                  panel.inputTextState.inputText.isEqual(to: draft) else { return }
+            panel.text = ""
+            self.setEXTREMEMessageMode(.normal)
+        }))
+        if self.sendMessages(messages, silent, nil, nil, false, false) {
+            panel.textMessageEnqueued()
+            completion()
+        } else {
+            self.endEXTREMEAttempt()
+            _ = panel.textMessageRefused()
+        }
+    }
+
     var extremeMessageMode: EXTREMEMessageMode = .normal
 
     var extremeMessageModeTitle: String {
@@ -457,6 +533,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 return
             }
         }
+        self.extremeDraftRevision &+= 1
         self.extremeMessageMode = mode
         switch mode {
         case .normal:
@@ -2438,6 +2515,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     deinit {
+        self.extremeDelivery.dispose()
+        self.extremeFailure.dispose()
         self.companionSettingsDisposable?.dispose()
         self.interactiveEmojisDisposable?.dispose()
         self.openStickersDisposable?.dispose()
@@ -5295,6 +5374,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func updateChatPresentationInterfaceState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, transition: ContainedViewLayoutTransition, interactive: Bool, forceLayout: Bool, completion: @escaping (ContainedViewLayoutTransition) -> Void) {
+        if self.extremeAttemptId != nil && !self.chatPresentationInterfaceState.interfaceState.effectiveInputState.inputText.isEqual(to: chatPresentationInterfaceState.interfaceState.effectiveInputState.inputText) {
+            self.extremeDraftRevision &+= 1
+        }
         self.selectedMessages = chatPresentationInterfaceState.interfaceState.selectionState?.selectedIds
         
         var textStateUpdated = false
@@ -6667,6 +6749,19 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
+        if self.extremeAttemptId != nil && self.extremeMessageMode != .normal {
+            let alert = UIAlertController(title: "EXTREME", message: "Waiting for send confirmation. Check the message in the chat before retrying.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Keep waiting", style: .cancel))
+            let pending = self.extremeAttemptId
+            alert.addAction(UIAlertAction(title: "Stop tracking", style: .default, handler: { [weak self] _ in
+                guard let self, self.extremeAttemptId == pending else { return }
+                self.endEXTREMEAttempt()
+            }))
+            self.interfaceInteraction?.presentController(alert, nil)
+            return
+        }
+        let submittedMode = self.extremeMessageMode
+        let submittedPeer = self.chatLocation.peerId
         self.historyNode.justSentTextMessage = true
         
         if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
@@ -6679,6 +6774,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             effectivePresentationInterfaceState = effectivePresentationInterfaceState.updatedInterfaceState { $0.withUpdatedEffectiveInputState(textInputPanelNode.inputTextState) }
         }
         
+        let submittedDraft = textInputPanelNode.inputTextState.inputText
         if self.extremeMessageMode != .normal,
            effectivePresentationInterfaceState.interfaceState.editMessage != nil,
            effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil {
@@ -7056,6 +7152,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             return message.withUpdatedThreadId(overrideThreadId)
                         }
                     }
+                    guard self.extremeMessageMode == submittedMode, self.chatLocation.peerId == submittedPeer else { return }
                     guard self.prepareEXTREMEOutgoingMessages(
                         &messages,
                         overrideThreadId: overrideThreadId,
@@ -7067,6 +7164,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         return
                     }
                     
+                    if submittedMode != .normal {
+                        guard messages.count == 1, let panel = self.inputPanelNode as? ChatTextInputPanelNode,
+                          panel.inputTextState.inputText.isEqual(to: submittedDraft) else { return }
+                        let id = Int64.random(in: 0 ..< Int64.max)
+                        messages[0] = messages[0].withUpdatedCorrelationId(id)
+                        self.sendEXTREMEText(messages, id: id, silent: silentPosting, panel: panel, completion: completion)
+                        return
+                    }
+
                     var usedCorrelationId: Int64?
                     if !messages.isEmpty, case .message = messages[messages.count - 1] {
                         let correlationId = Int64.random(in: 0 ..< Int64.max)
@@ -7127,9 +7233,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     // refused (the text stays) by this.
                     if isAccepted {
                         textInputPanelNode?.textMessageEnqueued()
-                        if self.extremeMessageMode != .normal {
-                            self.setEXTREMEMessageMode(.normal)
-                        }
                     } else {
                         // A refused send must never leave a deferred clear action behind. Otherwise an unrelated
                         // history update could clear the user's text, reply, and forward state after the refusal.
@@ -7641,6 +7744,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     func prepareSwitchToChatLocation(chatLocation: ChatLocation, historyNode: ChatHistoryListNodeImpl, animationDirection: ChatControllerAnimateInnerChatSwitchDirection?) {
         if self.chatLocation.peerId != chatLocation.peerId {
+            self.endEXTREMEAttempt()
             self.extremeConversation = nil
             self.extremeConversationPairingID = nil
             if self.extremeMessageMode != .normal {
