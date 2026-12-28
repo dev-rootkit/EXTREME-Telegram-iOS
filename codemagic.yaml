@@ -16,14 +16,16 @@ workflows:
           xcodebuild -version | grep -Fx "Xcode $version"
           xcrun --sdk iphoneos --show-sdk-version
           df -h .
-      - name: Test pinned EXTREME package
+      - name: Test integrated EXTREME sources with the pinned test suite
         script: |
           set -euo pipefail
           package=$(mktemp -d)
           git -C "$package" init -q
           git -C "$package" fetch --depth 1 https://github.com/dev-rootkit/build_2026012024_7373684901.git 05fdcb06cef296dd444e994395702fb89159e3f9
           git -C "$package" checkout --detach FETCH_HEAD
-          swift test --package-path "$package"
+          integrated=$(mktemp -d)
+          cp -R "$package/Package.swift" "$package/Tests" submodules/EXTREME/Sources "$integrated/"
+          swift test --package-path "$integrated"
       - name: Prepare Telegram checkout
         script: |
           set -euo pipefail
