@@ -14,12 +14,22 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
+          sparse-checkout: submodules/EXTREME/Sources
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: suite
           repository: dev-rootkit/build_2026012024_7373684901
           ref: 05fdcb06cef296dd444e994395702fb89159e3f9
           persist-credentials: false
-      - run: swift test
+      - name: Test the EXTREME sources linked by Telegram
+        run: |
+          set -euo pipefail
+          package=$(mktemp -d)
+          cp -R suite/Package.swift suite/Tests submodules/EXTREME/Sources "$package/"
+          swift test --package-path "$package"
   build:
     name: Build Telegram iOS with EXTREME
     runs-on: xcode-27
@@ -33,7 +43,7 @@ jobs:
           ls -d /Applications/Xcode*.app
           test "$(sw_vers -productVersion | cut -d. -f1)" = 27
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
