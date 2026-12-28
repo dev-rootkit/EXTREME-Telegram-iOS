@@ -1,8 +1,8 @@
 #!/bin/bash
 # CI only: the unsigned build adjusts the disposable checkout of rules_apple.
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true && -z "${CM_BUILD_ID:-}" ]]; then
-  echo "Run in an isolated GitHub Actions or Codemagic checkout." >&2
+if [[ "${GITHUB_ACTIONS:-}" != true && -z "${CM_BUILD_ID:-}" && -z "${BITRISE_BUILD_URL:-}" ]]; then
+  echo "Run in an isolated GitHub Actions, Bitrise or Codemagic checkout." >&2
   exit 1
 fi
 
@@ -25,9 +25,18 @@ rules.write_text(source.replace(guard + embed, unsigned_guard + embed))
 PY
 # Build an unsigned archive for later signing with real device profiles.
 printf '\n%s\n' 'build --//Telegram:disableProvisioningProfiles --features=disable_legacy_signing --features=extreme_unsigned_ipa' >> .bazelrc
+if [[ -n "${BITRISE_BUILD_URL:-}" ]]; then
+  mkdir -p "$HOME/extreme-bazel-cache"
+  printf 'build --disk_cache=%s/extreme-bazel-cache\n' "$HOME" >> .bazelrc
+fi
+# During warmup, let Bazel stop at the first compiler error.
+build_args=(build)
+if [[ "${EXTREME_WARMUP:-}" != 1 ]]; then
+  build_args+=(--continueOnError)
+fi
 python3 -u build-system/Make/Make.py \
   --bazelUserRoot="$BAZEL_USER_ROOT" \
-  build --continueOnError \
+  "${build_args[@]}" \
   --configurationPath="build-system/appstore-configuration.json" \
   --codesigningInformationPath=build-system/fake-codesigning \
   --configuration=release_arm64 \

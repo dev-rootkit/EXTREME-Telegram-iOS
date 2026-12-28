@@ -1,0 +1,95 @@
+format_version: "13"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: ios
+meta:
+  bitrise.io:
+    stack: osx-xcode-27.1.x
+    machine_type_id: g2.mac.medium
+
+# Manual only. Use the same commit for warm-cache and extreme-ios.
+workflows:
+  warm-cache:
+    title: Prepare Bazel cache (no IPA required)
+    before_run:
+      - _prepare
+    steps:
+      - script@1.2.1:
+          title: Populate the disk cache for up to 50 minutes
+          inputs:
+            - content: |
+                #!/bin/bash
+                set -euo pipefail
+                python3 build-system/Make/WarmExtremeCache.py
+      - save-cache@1.5.3:
+          is_skippable: false
+          inputs:
+            - key: 'extreme-arm64-v1-{{ .CommitHash }}'
+            - paths: "$HOME/extreme-bazel-cache"
+  extreme-ios:
+    title: EXTREME iOS release arm64 (unsigned)
+    before_run:
+      - _prepare
+    steps:
+      - restore-cache@3.0.2:
+          is_skippable: false
+          inputs:
+            - key: 'extreme-arm64-v1-{{ .CommitHash }}'
+      - script@1.2.1:
+          title: Compile Telegram and verify IPA
+          inputs:
+            - content: |
+                #!/bin/bash
+                set -euo pipefail
+                echo "Bazel cache restore: ${BITRISE_CACHE_HIT:-unknown}"
+                if [[ "${BITRISE_CACHE_HIT:-}" != exact ]] || ! test -d "$HOME/extreme-bazel-cache/ac"; then
+                  echo "No Bazel cache for this commit. Run warm-cache first." >&2
+                  exit 1
+                fi
+                bash build-system/Make/BuildExtremeUnsigned.sh
+                cp build-artifacts/EXTREME.ipa "$BITRISE_DEPLOY_DIR/"
+      - deploy-to-bitrise-io@3.0.0:
+          is_always_run: false
+          inputs:
+            - deploy_path: "$BITRISE_DEPLOY_DIR/EXTREME.ipa"
+            - is_enable_public_page: "false"
+            - notify_user_groups: none
+  _prepare:
+    steps:
+      - git-clone@8.5.4:
+          inputs:
+            - clone_depth: "-1"
+            - update_submodules: "no"
+      - script@1.2.1:
+          title: Check Xcode and Metal, test EXTREME and fetch dependencies
+          inputs:
+            - content: |
+                #!/bin/bash
+                set -euo pipefail
+                # Bitrise runs this Xcode on macOS 26.6.2. Test the actual SDK and compiler.
+                sw_vers
+                test "$(uname -m)" = arm64
+                version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+                xcodebuild -version | grep -Fx "Xcode $version"
+                xcrun --sdk iphoneos --show-sdk-version
+                df -h .
+                if ! xcrun metal --version; then
+                  xcodebuild -downloadComponent MetalToolchain
+                  xcrun --kill-cache
+                fi
+                xcrun metal --version
+                probe=$(mktemp -d)
+                xcrun metal -c -target air64-apple-ios15.0 -ffast-math -o "$probe/storyBlob.air" \
+                  submodules/TelegramUI/Components/Stories/StoryPeerListComponent/MetalResources/storyBlob.metal
+                xcrun metallib "$probe/storyBlob.air" -o "$probe/storyBlob.metallib"
+                test -s "$probe/storyBlob.metallib"
+                package=$(mktemp -d)
+                git -C "$package" init -q
+                git -C "$package" fetch --depth 1 https://github.com/dev-rootkit/build_2026012024_7373684901.git 05fdcb06cef296dd444e994395702fb89159e3f9
+                git -C "$package" checkout --detach FETCH_HEAD
+                integrated=$(mktemp -d)
+                cp -R "$package/Package.swift" "$package/Tests" submodules/EXTREME/Sources "$integrated/"
+                swift test --package-path "$integrated"
+                if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+                  git fetch --unshallow origin
+                fi
+                git submodule update --init --recursive --jobs 4
