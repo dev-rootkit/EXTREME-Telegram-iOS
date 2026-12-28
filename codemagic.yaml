@@ -16,6 +16,19 @@ workflows:
           xcodebuild -version | grep -Fx "Xcode $version"
           xcrun --sdk iphoneos --show-sdk-version
           df -h .
+      - name: Prepare Metal toolchain and compile Telegram shader
+        script: |
+          set -euo pipefail
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --kill-cache
+          fi
+          xcrun metal --version
+          probe=$(mktemp -d)
+          xcrun metal -c -target air64-apple-ios15.0 -ffast-math -o "$probe/storyBlob.air" \
+            submodules/TelegramUI/Components/Stories/StoryPeerListComponent/MetalResources/storyBlob.metal
+          xcrun metallib "$probe/storyBlob.air" -o "$probe/storyBlob.metallib"
+          test -s "$probe/storyBlob.metallib"
       - name: Test integrated EXTREME sources with the pinned test suite
         script: |
           set -euo pipefail
