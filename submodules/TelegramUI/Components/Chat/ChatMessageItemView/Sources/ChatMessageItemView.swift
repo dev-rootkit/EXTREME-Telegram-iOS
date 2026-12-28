@@ -558,6 +558,11 @@ public final class ChatMessageAccessibilityData {
         
         for attribute in item.message.attributes {
             if let attribute = attribute as? TextEntitiesMessageAttribute {
+                // Entity offsets refer to the stored text. Never expose envelope links to VoiceOver.
+                let entityText = item.message.text
+                guard !EXTREMEClient.isProtectedText(entityText) else {
+                    continue
+                }
                 // A link a spoiler covers is neither read nor opened by a tap while the spoiler hides it (one only partly
                 // covered still opens from its visible part).
                 let spoilerRanges = attribute.entities.compactMap { entity -> Range<Int>? in
@@ -570,7 +575,7 @@ public final class ChatMessageAccessibilityData {
                     if spoilerRanges.contains(where: { $0.lowerBound <= entity.range.lowerBound && $0.upperBound >= entity.range.upperBound }) {
                         continue
                     }
-                    let rawText = Range<String.Index>(NSRange(location: entity.range.lowerBound, length: entity.range.count), in: item.resolvedRawMessageText).map { String(item.resolvedRawMessageText[$0]) }
+                    let rawText = Range<String.Index>(NSRange(location: entity.range.lowerBound, length: entity.range.count), in: entityText).map { String(entityText[$0]) }
                     let text = rawText.flatMap { rawText in
                         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
                         return text.isEmpty ? nil : text
@@ -580,10 +585,10 @@ public final class ChatMessageAccessibilityData {
                     switch entity.type {
                         case .Url:
                             if let rawText, let text {
-                                links.append(ChatMessageAccessibilityLink(text: text, url: rawText, concealed: !doesUrlMatchText(url: rawText, text: rawText, fullText: item.resolvedRawMessageText)))
+                                links.append(ChatMessageAccessibilityLink(text: text, url: rawText, concealed: !doesUrlMatchText(url: rawText, text: rawText, fullText: entityText)))
                             }
                         case let .TextUrl(url):
-                            links.append(ChatMessageAccessibilityLink(text: text ?? url, url: url, concealed: !doesUrlMatchText(url: url, text: rawText ?? "", fullText: item.resolvedRawMessageText)))
+                            links.append(ChatMessageAccessibilityLink(text: text ?? url, url: url, concealed: !doesUrlMatchText(url: url, text: rawText ?? "", fullText: entityText)))
                         default:
                             break
                     }
