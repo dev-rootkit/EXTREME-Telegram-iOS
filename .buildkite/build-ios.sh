@@ -2,24 +2,12 @@
 set -euo pipefail
 : "${BUILDKITE_BUILD_URL:?Run on a disposable Buildkite macOS agent}"
 
-echo "--- Select the Xcode version pinned in versions.json"
+echo "--- Find Xcode and verify the iPhoneOS SDK"
 sw_vers
 test "$(uname -m)" = arm64
 df -h .
-version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
-# Image updates can change both the default Xcode and the app bundle name.
-for app in /Applications/Xcode*.app; do
-  developer="$app/Contents/Developer"
-  [[ -x "$developer/usr/bin/xcodebuild" ]] || continue
-  if DEVELOPER_DIR="$developer" xcodebuild -version | grep -Fxq "Xcode $version"; then
-    export DEVELOPER_DIR="$developer"
-    break
-  fi
-done
-if ! xcodebuild -version | grep -Fx "Xcode $version"; then
-  echo "Xcode $version unavailable on this image. Check the macos-27-medium base image." >&2
-  exit 1
-fi
+DEVELOPER_DIR=$(python3 .buildkite/select-xcode.py)
+export DEVELOPER_DIR
 xcode-select -p
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version

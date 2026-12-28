@@ -34,8 +34,13 @@ build_args=(build)
 if [[ "${EXTREME_WARMUP:-}" != 1 ]]; then
   build_args+=(--continueOnError)
 fi
+make_args=(--bazelUserRoot="$BAZEL_USER_ROOT")
+# The Buildkite selector has already checked the minimum version, major and SDK.
+if [[ -n "${BUILDKITE_BUILD_URL:-}" && -n "${DEVELOPER_DIR:-}" ]]; then
+  make_args+=(--overrideXcodeVersion)
+fi
 python3 -u build-system/Make/Make.py \
-  --bazelUserRoot="$BAZEL_USER_ROOT" \
+  "${make_args[@]}" \
   "${build_args[@]}" \
   --configurationPath="build-system/appstore-configuration.json" \
   --codesigningInformationPath=build-system/fake-codesigning \
