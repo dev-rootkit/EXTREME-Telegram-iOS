@@ -1,0 +1,11 @@
+steps:
+  - label: "EXTREME iOS • unsigned arm64"
+    if: build.source == "ui" && build.branch == "ci/extreme-f3fcfc2-20261228"
+    agents:
+      queue: macos-27-medium
+    timeout_in_minutes: 210
+    checkout:
+      submodules: false
+    command: bash .buildkite/build-ios.sh
+    artifact_paths:
+      - "build-artifacts/EXTREME.ipa"

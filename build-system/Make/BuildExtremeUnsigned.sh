@@ -1,8 +1,8 @@
 #!/bin/bash
 # CI only: the unsigned build adjusts the disposable checkout of rules_apple.
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true && -z "${CM_BUILD_ID:-}" && -z "${BITRISE_BUILD_URL:-}" ]]; then
-  echo "Run in an isolated GitHub Actions, Bitrise or Codemagic checkout." >&2
+if [[ "${GITHUB_ACTIONS:-}" != true && -z "${CM_BUILD_ID:-}" && -z "${BITRISE_BUILD_URL:-}" && -z "${BUILDKITE_BUILD_URL:-}" ]]; then
+  echo "Run in an isolated GitHub Actions, Buildkite, Bitrise or Codemagic checkout." >&2
   exit 1
 fi
 
