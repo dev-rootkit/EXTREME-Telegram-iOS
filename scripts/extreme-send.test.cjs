@@ -33,3 +33,22 @@ test('failure is message-specific and preserves input', () => {
     assert.match(failures, /getMessage\(localId\).*\.Failed/)
     assert.doesNotMatch(failures, /setEXTREMEMessageMode|panel.text =|failedMessageEvents/)
 })
+
+const controller = read('submodules/TelegramUI/Sources/ChatController.swift')
+test('protected draft is redacted before persistence, including reply and URL metadata', () => {
+    const save = controller.slice(controller.indexOf('func saveInterfaceState('), controller.indexOf('override public func viewWillLeaveNavigation'))
+    const gate = save.indexOf('if self.chatDisplayNode.extremeMessageMode != .normal')
+    const write = save.lastIndexOf('ChatInterfaceState.update(')
+    assert.ok(gate >= 0 && write > gate)
+    const redaction = save.slice(gate, write)
+    assert.match(redaction, /withUpdatedComposeInputState\(ChatTextInputState\(\)\)/)
+    assert.match(redaction, /withUpdatedReplyMessageSubject\(nil\)/)
+    assert.match(redaction, /withUpdatedComposeDisableUrlPreviews\(\[\]\)/)
+    assert.doesNotMatch(redaction, /panel.text =|requestUpdateChatInterfaceState/)
+})
+test('protected composer cannot transfer plaintext into a thread draft', () => {
+    const gate = controller.indexOf('if transferInputState && self.chatDisplayNode.extremeMessageMode != .normal')
+    const transfer = controller.indexOf('let composeInputState = interfaceState.composeInputState', gate)
+    assert.ok(gate >= 0 && transfer > gate)
+    assert.match(controller.slice(gate, transfer), /completion\?\(\)\s+return/)
+})

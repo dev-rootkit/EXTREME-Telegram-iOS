@@ -8350,6 +8350,19 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             interfaceState = interfaceState.withUpdatedHistoryScrollState(scrollState)
         }
         interfaceState = interfaceState.withUpdatedInputLanguage(self.chatDisplayNode.currentTextInputLanguage)
+        // Redact the persistence copy before both opaque serialization and
+        // synchronizeableInputState extraction. Leave the live composer intact.
+        if self.chatDisplayNode.extremeMessageMode != .normal {
+            interfaceState = interfaceState
+                .withUpdatedComposeInputState(ChatTextInputState())
+                .withUpdatedComposeDisableUrlPreviews([])
+                .withUpdatedReplyMessageSubject(nil)
+                .withUpdatedEditMessage(nil)
+                .withUpdatedPostSuggestionState(nil)
+                .withUpdatedForwardMessageIds(nil)
+                .withUpdatedForwardOptionsState(nil)
+                .withUpdatedSendMessageEffect(nil)
+        }
         let _ = ChatInterfaceState.update(engine: self.context.engine, peerId: peerId, threadId: threadId, { _ in
             return interfaceState
         }).startStandalone()
@@ -11508,6 +11521,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 return
             }
             
+            // The transfer path writes composeInputState straight to another
+            // thread. Protected text must never use that shortcut.
+            if transferInputState && self.chatDisplayNode.extremeMessageMode != .normal {
+                completion?()
+                return
+            }
             var clearInputState = false
             if transferInputState {
                 self.chatDisplayNode.textInputPanelNode?.ignoreInputStateUpdates = true

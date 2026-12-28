@@ -168,25 +168,19 @@ public final class EXTREMEClient {
     /// Identifies EXTREME transport text without attempting to decrypt it.
     /// Both encrypted envelopes and reversible CE payloads are treated as non-plain transport.
     public static func isProtectedText(_ text: String) -> Bool {
-        return text.hasPrefix("EXTREME1:") || text.hasPrefix("EXTREMECE1:")
+        return text.hasPrefix("EXTREME1:") || text.hasPrefix(CustomEncodingMessageService.transportPrefix)
     }
 
     /// Identifies a reversible Custom Encoding transport envelope.
     public static func isCustomEncodedText(_ text: String) -> Bool {
-        return text.hasPrefix("EXTREMECE1:")
+        return text.hasPrefix(CustomEncodingMessageService.transportPrefix)
     }
 
     /// Encodes text for CE-only transport. This is reversible obfuscation, not encryption.
     /// The explicit marker lets EXTREME clients decode it without guessing from its contents.
     public static func encodeCustomText(_ plaintext: String) throws -> String {
         do {
-            let encoded = try EncodingEngine.encode(plaintext)
-            let payload = Data(encoded.utf8).base64EncodedString()
-            let result = "EXTREMECE1:" + payload
-            guard result.utf8.count <= 4096 else {
-                throw EXTREMEError.encodingFailed
-            }
-            return result
+            return try CustomEncodingMessageService.encodeForTransport(plaintext)
         } catch {
             throw Self.map(error)
         }
@@ -194,17 +188,11 @@ public final class EXTREMEClient {
 
     /// Decodes a CE-only transport envelope. No plaintext fallback is performed.
     public static func decodeCustomText(_ transportText: String) throws -> String {
-        guard transportText.hasPrefix("EXTREMECE1:"),
-              transportText.utf8.count <= 4096 else {
-            throw EXTREMEClientError.messageRejected
-        }
-        let payload = String(transportText.dropFirst("EXTREMECE1:".count))
-        guard let data = Data(base64Encoded: payload),
-              let encoded = String(data: data, encoding: .utf8) else {
+        guard Self.isCustomEncodedText(transportText) else {
             throw EXTREMEClientError.messageRejected
         }
         do {
-            return try EncodingEngine.decode(encoded)
+            return try CustomEncodingMessageService.decodeFromTransport(transportText)
         } catch {
             throw Self.map(error)
         }

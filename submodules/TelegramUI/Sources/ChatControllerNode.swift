@@ -491,6 +491,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                   state.sendMessageEffect == nil,
                   panel.inputTextState.inputText.isEqual(to: draft) else { return }
             panel.text = ""
+            self.requestUpdateChatInterfaceState(.immediate, true, { state in
+                return state.withUpdatedComposeInputState(ChatTextInputState())
+                    .withUpdatedComposeDisableUrlPreviews([])
+            })
             self.setEXTREMEMessageMode(.normal)
         }))
         if self.sendMessages(messages, silent, nil, nil, false, false) {
@@ -533,8 +537,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 return
             }
         }
+        let enteringProtectedMode = self.extremeMessageMode == .normal && mode != .normal
         self.extremeDraftRevision &+= 1
         self.extremeMessageMode = mode
+        if enteringProtectedMode && !self.chatPresentationInterfaceState.interfaceState.composeInputState.content.isEmpty {
+            // Replace any earlier Telegram draft for this composer with the
+            // redacted state. This cannot recall previously synced text.
+            self.controller?.saveInterfaceState(includeScrollState: false)
+        }
         switch mode {
         case .normal:
             self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.open"
@@ -7743,6 +7753,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func prepareSwitchToChatLocation(chatLocation: ChatLocation, historyNode: ChatHistoryListNodeImpl, animationDirection: ChatControllerAnimateInnerChatSwitchDirection?) {
+        if self.chatLocation.threadId != chatLocation.threadId {
+            self.endEXTREMEAttempt()
+        }
         if self.chatLocation.peerId != chatLocation.peerId {
             self.endEXTREMEAttempt()
             self.extremeConversation = nil
