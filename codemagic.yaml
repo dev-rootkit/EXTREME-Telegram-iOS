@@ -1,6 +1,6 @@
 workflows:
   extreme-ios:
-    name: EXTREME iOS release arm64 (test signing)
+    name: EXTREME iOS release arm64 (unsigned)
     instance_type: mac_mini_m2
     max_build_duration: 120
     environment:
@@ -54,7 +54,8 @@ workflows:
           COMMIT_COUNT=$(git rev-list --count HEAD)
           BUILD_NUMBER=$((COMMIT_COUNT + BUILD_NUMBER_OFFSET))
 
-          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          # Build an unsigned archive for later signing with real device profiles.
+          printf '\n%s\n' 'build --//Telegram:disableProvisioningProfiles --features=disable_legacy_signing' >> .bazelrc
           python3 -u build-system/Make/Make.py \
             --bazelUserRoot="$BAZEL_USER_ROOT" \
             build \
@@ -64,6 +65,14 @@ workflows:
             --buildNumber="$BUILD_NUMBER"
           test -s bazel-bin/Telegram/Telegram.ipa
           unzip -tq bazel-bin/Telegram/Telegram.ipa
+          if unzip -Z1 bazel-bin/Telegram/Telegram.ipa | grep -E '/embedded\.mobileprovision
+          cp bazel-bin/Telegram/Telegram.ipa build-artifacts/EXTREME.ipa
+    artifacts:
+      - build-artifacts/EXTREME.ipa
+; then
+            echo "Unexpected embedded provisioning profile in unsigned archive" >&2
+            exit 1
+          fi
           mkdir -p build-artifacts
           cp bazel-bin/Telegram/Telegram.ipa build-artifacts/EXTREME.ipa
     artifacts:
