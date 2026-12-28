@@ -65,11 +65,7 @@ workflows:
             --buildNumber="$BUILD_NUMBER"
           test -s bazel-bin/Telegram/Telegram.ipa
           unzip -tq bazel-bin/Telegram/Telegram.ipa
-          if unzip -Z1 bazel-bin/Telegram/Telegram.ipa | grep -E '/embedded\.mobileprovision
-          cp bazel-bin/Telegram/Telegram.ipa build-artifacts/EXTREME.ipa
-    artifacts:
-      - build-artifacts/EXTREME.ipa
-; then
+          if unzip -Z1 bazel-bin/Telegram/Telegram.ipa | grep -E '/embedded\.mobileprovision$'; then
             echo "Unexpected embedded provisioning profile in unsigned archive" >&2
             exit 1
           fi
