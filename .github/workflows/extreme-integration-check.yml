@@ -1,14 +1,6 @@
 name: EXTREME Integration Build
 
 on:
-  push:
-    branches: ['ci/extreme-f3fcfc2-20261228']
-    paths:
-      - '.github/workflows/extreme-integration-check.yml'
-      - 'build-system/Make/BuildExtremeUnsigned.sh'
-      - 'submodules/TelegramUI/Sources/ChatController*.swift'
-      - 'submodules/TelegramUI/Sources/Chat/ChatController*.swift'
-      - 'submodules/EXTREME/**'
   workflow_dispatch:
 
 permissions:
