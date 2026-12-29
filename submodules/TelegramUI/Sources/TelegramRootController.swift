@@ -284,8 +284,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             guard let self, self.isViewLoaded, let presenter = self.view.window?.rootViewController,
                   presenter.presentedViewController == nil else { return }
             let panel = ExtremeHub.make(openSaved: { [weak self] in
-                guard let self else { return }
-                self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: self, context: self.context, chatLocation: .peer(self.context.account.peerId), keepStack: .always))
+                self?.openExtremeSavedMessages()
             }, openSettings: { [weak self] in
                 self?.openSettings(edit: false)
             })
@@ -296,6 +295,23 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.pushViewController(tabBarController, animated: false)
     }
         
+    private func openExtremeSavedMessages() {
+        let accountId = self.context.account.peerId
+        let _ = (self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: accountId))
+        |> deliverOnMainQueue).startStandalone(next: { [weak self] peer in
+            guard let self, self.isViewLoaded, self.view.window != nil,
+                  self.context.account.peerId == accountId, let peer, peer.id == accountId else {
+                return
+            }
+            self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
+                navigationController: self,
+                context: self.context,
+                chatLocation: .peer(peer),
+                keepStack: .always
+            ))
+        })
+    }
+
     public func updateRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
             return

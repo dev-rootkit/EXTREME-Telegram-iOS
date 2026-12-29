@@ -739,7 +739,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private func extremeCommand(_ icon: String, _ color: UIColor, _ title: String, _ detail: String? = nil, action: @escaping () -> Void) -> ExtremeRow {
         let peer = self.chatLocation.peerId
         let thread = self.chatLocation.threadId
-        return ExtremeRow(icon, color, title, detail) { panel in
+        return ExtremeRow(icon, color, title, detail) { [weak self] panel in
             panel.finish { [weak self] in
                 guard let self, self.chatLocation.peerId == peer, self.chatLocation.threadId == thread else { return }
                 action()
