@@ -23,6 +23,9 @@ import sys
 config = json.loads(Path("build-system/appstore-configuration.json").read_text())
 config["bundle_id"] = sys.argv[2]
 config["app_specific_url_scheme"] = "extremetg"
+# Standalone signing does not provision Telegram's iCloud container.
+# Keep the optional CloudKit address lookup and its entitlements off together.
+config["enable_icloud"] = False
 Path(sys.argv[1]).write_text(json.dumps(config))
 PY
 
@@ -61,6 +64,11 @@ python3 -u build-system/Make/Make.py \
   --xcodeManagedCodesigning \
   --configuration=release_arm64 \
   --buildNumber="$BUILD_NUMBER"
+# Check the actual Bazel setting before publishing a re-signable IPA.
+if ! grep -Fxq 'telegram_enable_icloud = False' build-input/configuration-repository/variables.bzl; then
+  echo "Expected CloudKit to be disabled for standalone EXTREME" >&2
+  exit 1
+fi
 test -s bazel-bin/Telegram/Telegram.ipa
 unzip -tq bazel-bin/Telegram/Telegram.ipa
 python3 - "$EXTREME_ID" <<'PY'
