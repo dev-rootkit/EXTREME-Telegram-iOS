@@ -12,6 +12,24 @@ final class EXTREMELocalTestTests: XCTestCase {
         }
     }
 
+    func testSavedMessagesRoundTrip() throws {
+        let phrase = "Привет! Как дела?"
+        let wire = try EXTREMESavedTest.seal(phrase, accountID: 12345)
+        XCTAssertFalse(wire.contains(phrase))
+        XCTAssertTrue(EXTREMEClient.isProtectedText(wire))
+        let registry = EXTREMEConversationRegistry.shared
+        guard case let .decrypted(decoded) = registry.resolve(wire, accountID: 12345, peerNamespace: .user, peerID: 12345) else {
+            return XCTFail("Saved message did not open")
+        }
+        XCTAssertEqual(decoded, phrase)
+        for peer in [Int64(12346), 12347] {
+            guard case .unavailable = registry.resolve(wire, accountID: 12345, peerNamespace: .user, peerID: peer) else {
+                return XCTFail("Unexpected peer")
+            }
+        }
+        XCTAssertThrowsError(try EXTREMESavedTest.seal("   ", accountID: 12345))
+    }
+
     func testInvalidInput() {
         XCTAssertThrowsError(try EXTREMELocalTest.run(text: "   "))
         XCTAssertThrowsError(try EXTREMELocalTest.run(text: String(repeating: "я", count: 49)))

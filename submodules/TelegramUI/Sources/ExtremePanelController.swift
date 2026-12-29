@@ -32,6 +32,7 @@ final class ExtremePanelController: UITableViewController {
         }
     }
 
+    var branded = false
     var groups: [Group] = [] {
         didSet { if self.isViewLoaded { self.tableView.reloadData() } }
     }
@@ -55,6 +56,18 @@ final class ExtremePanelController: UITableViewController {
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(self.closePanel))
         self.tableView.rowHeight = UITableView.automaticDimension
         self.tableView.estimatedRowHeight = 62
+        if self.branded {
+            self.tableView.backgroundColor = UIColor(red: 0.04, green: 0.034, blue: 0.08, alpha: 1)
+            self.tableView.separatorColor = UIColor.white.withAlphaComponent(0.09)
+            if let data = Data(base64Encoded: ExtremeHub.logo), let image = UIImage(data: data) {
+                let header = UIImageView(image: image)
+                header.frame = CGRect(x: 0, y: 0, width: self.view.bounds.width, height: 174)
+                header.contentMode = .scaleAspectFit
+                header.accessibilityLabel = "EXTREME"
+                self.tableView.tableHeaderView = header
+                self.navigationItem.title = ""
+            }
+        }
     }
 
     @objc private func closePanel() {
@@ -88,6 +101,11 @@ final class ExtremePanelController: UITableViewController {
         content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 12)
         cell.contentConfiguration = content
         cell.tintColor = row.color
+        if self.branded {
+            cell.backgroundColor = UIColor(red: 0.116, green: 0.096, blue: 0.174, alpha: 1)
+            content.secondaryTextProperties.color = UIColor(red: 0.68, green: 0.64, blue: 0.78, alpha: 1)
+            cell.contentConfiguration = content
+        }
         if let selected = row.selected {
             cell.accessoryType = selected ? .checkmark : .none
             if selected { cell.accessibilityTraits.insert(.selected) }

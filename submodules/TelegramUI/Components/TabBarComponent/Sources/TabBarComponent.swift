@@ -406,6 +406,7 @@ public final class TabBarComponent: Component {
 
         public let content: Content
         public let action: (Bool) -> Void
+        public let onPhysicalTap: (() -> Bool)?
         public let doubleTapAction: (() -> Void)?
         public let contextAction: ((ContextGesture, ContextExtractedContentContainingView) -> Void)?
 
@@ -443,9 +444,10 @@ public final class TabBarComponent: Component {
             return nil
         }
         
-        public init(content: Content, action: @escaping (Bool) -> Void, doubleTapAction: (() -> Void)?, contextAction: ((ContextGesture, ContextExtractedContentContainingView) -> Void)?) {
+        public init(content: Content, onPhysicalTap: (() -> Bool)? = nil, action: @escaping (Bool) -> Void, doubleTapAction: (() -> Void)?, contextAction: ((ContextGesture, ContextExtractedContentContainingView) -> Void)?) {
             self.content = content
             self.action = action
+            self.onPhysicalTap = onPhysicalTap
             self.doubleTapAction = doubleTapAction
             self.contextAction = contextAction
         }
@@ -748,6 +750,13 @@ public final class TabBarComponent: Component {
                             return
                         }
                         
+                        // A single selection may be replayed by the double-tap timer.
+                        // Observe the actual release once, before that routing.
+                        if item.onPhysicalTap?() == true {
+                            self.pendingDoubleTapItem?.timer.invalidate()
+                            self.pendingDoubleTapItem = nil
+                            return
+                        }
                         var handledDoubleTap = false
                         if let pendingDoubleTapItemValue = self.pendingDoubleTapItem {
                             self.pendingDoubleTapItem = nil
@@ -798,6 +807,7 @@ public final class TabBarComponent: Component {
         
         /// The tap without the gesture: what activating an item from VoiceOver does.
         private func select(item: Item) {
+            if item.onPhysicalTap?() == true { return }
             self.overrideSelectedItemId = item.id
             item.action(false)
             self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)

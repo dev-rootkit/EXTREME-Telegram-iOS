@@ -241,6 +241,25 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         }
     }
     
+    public var tripleTapTarget: ((ViewController) -> Bool)?
+    public var onTripleTap: (() -> Void)?
+    private var lastTripleTapTime: Double = 0
+    private var tripleTapCount = 0
+
+    private func recordTabTap(_ index: Int) -> Bool {
+        guard self.controllers.indices.contains(index), self.tripleTapTarget?(self.controllers[index]) == true else {
+            self.tripleTapCount = 0
+            return false
+        }
+        let now = CACurrentMediaTime()
+        self.tripleTapCount = now - self.lastTripleTapTime <= 0.45 ? self.tripleTapCount + 1 : 1
+        self.lastTripleTapTime = now
+        guard self.tripleTapCount == 3 else { return false }
+        self.tripleTapCount = 0
+        self.onTripleTap?()
+        return true
+    }
+
     private var debugTapCounter: (Double, Int) = (0.0, 0)
     
     public func frameForControllerTab(controller: ViewController) -> CGRect? {
@@ -275,7 +294,8 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             if let strongSelf = self {
                 // A tap on the bar ends a swipe between tabs where it is.
                 strongSelf.finishTabSwipeImmediately()
-                
+                if longTap { strongSelf.tripleTapCount = 0 }
+
                 if longTap, let controller = strongSelf.controllers[index] as? TabBarContainedController {
                     controller.presentTabBarPreviewingController(sourceNodes: itemNodes)
                     return
@@ -386,6 +406,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             self.currentController?.tabBarDeactivateSearch()
         })
         
+        self.tabBarControllerNode.onPhysicalTap = { [weak self] index in
+            return self?.recordTabTap(index) ?? false
+        }
         let tabSwipeRecognizer = InteractiveTransitionGestureRecognizer(target: self, action: #selector(self.tabSwipeGesture(_:)), allowedDirections: { [weak self] point in
             guard let self else {
                 return []

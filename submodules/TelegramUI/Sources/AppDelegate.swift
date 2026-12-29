@@ -3280,6 +3280,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier == ExtremeHub.notificationID {
+            completionHandler()
+            return
+        }
         if response.notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 let _ = (self.sharedContextPromise.get()
@@ -3488,6 +3492,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     
     @available(iOS 10.0, *)
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if notification.request.identifier == ExtremeHub.notificationID {
+            completionHandler([.banner, .list, .sound])
+            return
+        }
         if notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
             completionHandler([])
             return

@@ -15,7 +15,11 @@ xcrun --sdk iphoneos --show-sdk-version
 echo "--- Check launch sources and standalone storage selection"
 ui=submodules/TelegramUI/Sources
 xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" \
-  "$ui/ExtremePanelController.swift" \
+  "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift" "$ui/TelegramRootController.swift" \
+  submodules/TabBarUI/Sources/TabBarController.swift submodules/TabBarUI/Sources/TabBarContollerNode.swift \
+  submodules/TelegramUI/Components/TabBarComponent/Sources/TabBarComponent.swift \
+  submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift \
+  Telegram/NotificationService/Sources/NotificationService.swift \
   submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/Sources/InputIconButtonComponent.swift \
   "$ui/ChatControllerNode.swift" "$ui/ChatController.swift" "$ui/Chat/ChatControllerLoadDisplayNode.swift" \
   submodules/PasscodeCore/Sources/Passcode.swift
@@ -30,7 +34,7 @@ xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-v
   -emit-module -module-name EXTREME -emit-module-path "$storage_test/EXTREME.swiftmodule" \
   @"$storage_test/sources"
 xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-version 5 \
-  -typecheck -I "$storage_test" "$ui/ExtremePanelController.swift"
+  -typecheck -I "$storage_test" "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift"
 
 echo "--- Verify Metal with a Telegram shader"
 if ! xcrun metal --version; then

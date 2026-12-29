@@ -74,6 +74,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     
     private var textHighlightingNodes: [LinkHighlightingNode] = []
     
+    private var extremeUnavailable = false
     private var cachedChatMessageText: CachedChatMessageText?
     
     private var textSelectionState: Promise<ChatControllerSubject.MessageOptionsInfo.SelectionState>?
@@ -450,20 +451,27 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
 
                 // Resolve protection from the immutable stored message text, not from
                 // a derived caption/translation/update string that may replace rawText.
+                let extremeHeader: String?
+                let extremeFailed: Bool
                 switch resolveEXTREMEMessageText(
                     item.message.text,
                     accountPeerId: item.context.account.peerId,
                     chatPeerId: item.message.id.peerId
                 ) {
                 case .plain:
-                    break
+                    extremeHeader = nil
+                    extremeFailed = false
                 case let .decrypted(text):
-                    rawText = text
+                    extremeHeader = EXTREMEClient.isCustomEncodedText(item.message.text) ? "CE · Кодирование без шифрования" : "🔒  Защищённое сообщение"
+                    extremeFailed = false
+                    rawText = (extremeHeader ?? "") + "\n" + text
                     messageEntities = []
                     isTranslating = false
                     isSummaryApplied = false
                 case .unavailable:
-                    rawText = "Защищённое сообщение недоступно"
+                    extremeHeader = "Не удалось расшифровать"
+                    extremeFailed = true
+                    rawText = "Не удалось расшифровать\nСодержимое сообщения недоступно.\nПоказать шифротекст"
                     messageEntities = []
                     isTranslating = false
                     isSummaryApplied = false
@@ -493,7 +501,9 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 
                 var entities: [MessageTextEntity]?
                 var updatedCachedChatMessageText: CachedChatMessageText?
-                if let cached = currentCachedChatMessageText, cached.matches(text: rawText, inputEntities: messageEntities) {
+                if extremeHeader != nil {
+                    entities = nil
+                } else if let cached = currentCachedChatMessageText, cached.matches(text: rawText, inputEntities: messageEntities) {
                     entities = cached.entities
                 } else {
                     entities = messageEntities
@@ -551,7 +561,17 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 var codeHighlightSpecs: [CachedMessageSyntaxHighlight.Spec] = []
                 var cachedMessageSyntaxHighlight: CachedMessageSyntaxHighlight?
                 
-                if let entities {
+                if let extremeHeader {
+                    let styled = NSMutableAttributedString(string: rawText, attributes: [.font: textFont, .foregroundColor: messageTheme.primaryTextColor])
+                    let range = NSRange(location: 0, length: (extremeHeader as NSString).length)
+                    styled.addAttribute(.font, value: UIFont.systemFont(ofSize: extremeFailed ? textFont.pointSize : max(12, textFont.pointSize * 0.78), weight: extremeFailed ? .semibold : .medium), range: range)
+                    if extremeFailed {
+                        styled.addAttribute(.foregroundColor, value: messageTheme.linkTextColor, range: (rawText as NSString).range(of: "Показать шифротекст"))
+                    } else {
+                        styled.addAttribute(.foregroundColor, value: messageTheme.secondaryTextColor, range: range)
+                    }
+                    attributedText = styled
+                } else if let entities {
                     var underlineLinks = true
                     if !messageTheme.primaryTextColor.isEqual(messageTheme.linkTextColor) {
                         underlineLinks = false
@@ -821,6 +841,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     return (boundingSize, { [weak self] animation, synchronousLoads, itemApply in
                         if let strongSelf = self {
                             strongSelf.item = item
+                            strongSelf.extremeUnavailable = extremeFailed
                             if let updatedCachedChatMessageText = updatedCachedChatMessageText {
                                 strongSelf.cachedChatMessageText = updatedCachedChatMessageText
                             }
@@ -1000,7 +1021,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                                 if case let .reply(info) = info {
                                     if strongSelf.textSelectionNode == nil {
                                         strongSelf.updateIsExtractedToContextPreview(true)
-                                        if let initialQuote = info.quote, item.message.id == initialQuote.messageId {
+                                        if extremeHeader == nil, let initialQuote = info.quote, item.message.id == initialQuote.messageId {
                                             let nsString = item.message.text as NSString
                                             let subRange = nsString.range(of: initialQuote.text)
                                             if subRange.location != NSNotFound {
@@ -1218,6 +1239,17 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
         
         let textNodeFrame = self.textNode.textNode.frame
+        if case .tap = gesture, self.extremeUnavailable, textNodeFrame.contains(point), let message = self.item?.message {
+            let wire = message.text
+            return ChatMessageBubbleContentTapAction(content: .custom({ [weak self] in
+                guard let self, self.extremeUnavailable, self.item?.message.id == message.id,
+                      self.item?.message.text == wire, let presenter = self.view.window?.rootViewController,
+                      presenter.presentedViewController == nil else { return }
+                let alert = UIAlertController(title: "Шифротекст", message: wire, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+                presenter.present(alert, animated: true)
+            }))
+        }
         let textLocalPoint = CGPoint(x: point.x - textNodeFrame.minX, y: point.y - textNodeFrame.minY)
         if let (index, attributes) = self.textNode.textNode.attributesAtPoint(textLocalPoint) {
             var rects: [CGRect]?

@@ -14,7 +14,7 @@ final class PairingIntegrityKeyStore {
         self.service = service
     }
 
-    func loadOrCreateKey() throws -> SymmetricKey {
+    func loadOrCreateKey(createIfMissing: Bool = true) throws -> SymmetricKey {
         Self.keychainLock.lock()
         defer { Self.keychainLock.unlock() }
 
@@ -39,7 +39,7 @@ final class PairingIntegrityKeyStore {
             return SymmetricKey(data: data)
         }
 
-        guard status == errSecItemNotFound else {
+        guard createIfMissing, status == errSecItemNotFound else {
             throw EXTREMEError.operationUnavailable
         }
 

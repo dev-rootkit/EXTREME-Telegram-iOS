@@ -90,6 +90,11 @@ public final class EXTREMEConversationRegistry {
                 return .unavailable
             }
         }
+        if text.hasPrefix(EXTREMESavedTest.prefix) {
+            guard peerNamespace == .user, accountID == peerID,
+                  let value = EXTREMESavedTest.read(text, accountID: accountID) else { return .unavailable }
+            return .decrypted(value)
+        }
         guard text.hasPrefix("EXTREME1:") else {
             return .unavailable
         }

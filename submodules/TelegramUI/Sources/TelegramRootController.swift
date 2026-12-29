@@ -276,6 +276,21 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.callListController = callListController
         self.newsController = newsController
         self.chatListController = chatListController
+        tabBarController.tripleTapTarget = { [weak self] controller in
+            guard let self else { return false }
+            return controller === self.chatListController
+        }
+        tabBarController.onTripleTap = { [weak self] in
+            guard let self, self.isViewLoaded, let presenter = self.view.window?.rootViewController,
+                  presenter.presentedViewController == nil else { return }
+            let panel = ExtremeHub.make(openSaved: { [weak self] in
+                guard let self else { return }
+                self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: self, context: self.context, chatLocation: .peer(self.context.account.peerId), keepStack: .always))
+            }, openSettings: { [weak self] in
+                self?.openSettings(edit: false)
+            })
+            presenter.present(panel, animated: true)
+        }
         self.accountSettingsController = accountSettingsController
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)

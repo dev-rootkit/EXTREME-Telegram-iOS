@@ -619,7 +619,16 @@ private struct NotificationContent: CustomStringConvertible {
         if let subtitle = self.subtitle {
             content.subtitle = subtitle
         }
-        if let body = self.body {
+        if let body = self.body, body.hasPrefix("EXTREME1:") || body.hasPrefix("EXTREMECE1:") {
+            if self.isLockedMessage == nil {
+                content.title = "EXTREME"
+                content.subtitle = body.hasPrefix("EXTREMECE1:") ? "Кодированное сообщение" : "Зашифрованное сообщение"
+                // Only show a short sample of the wire payload. CE is reversible.
+                content.body = body.hasPrefix("EXTREMECE1:") ? "Откройте EXTREME" : String(body.prefix(26)) + "…"
+            } else {
+                content.body = self.isLockedMessage ?? ""
+            }
+        } else if let body = self.body {
             if #available(iOS 18.0, *) {
                 // Not while locked: the locked message below replaces only `body`, and an `attributedBody` set
                 // here would still show the message's text.
@@ -699,7 +708,7 @@ private struct NotificationContent: CustomStringConvertible {
         }
 
         if #available(iOS 15.0, *) {
-            if self.isLockedMessage == nil, let sender = self.sender, let donatedSenderName = names.donatedSenderName, let displayedSenderName = names.displayedSenderName {
+            if self.isLockedMessage == nil, self.body?.hasPrefix("EXTREME1:") != true, self.body?.hasPrefix("EXTREMECE1:") != true, let sender = self.sender, let donatedSenderName = names.donatedSenderName, let displayedSenderName = names.displayedSenderName {
                 let donatedIntent = self.incomingMessageIntent(sender: sender, senderName: donatedSenderName, groupName: donatedSenderName, body: content.body)
 
                 let interaction = INInteraction(intent: donatedIntent, response: nil)

@@ -55,6 +55,7 @@ final class TabBarControllerNode: ASDisplayNode {
     
     private var theme: PresentationTheme
     private var strings: PresentationStrings
+    var onPhysicalTap: ((Int) -> Bool)?
     private let itemSelected: (Int, Bool, [ASDisplayNode]) -> Void
     private let itemHasDoubleTapAction: (Int) -> Bool
     private let itemDoubleTapped: (Int) -> Void
@@ -313,6 +314,10 @@ final class TabBarControllerNode: ASDisplayNode {
                     
                     return TabBarComponent.Item(
                         content: .tabBarItem(item.item),
+                        onPhysicalTap: { [weak self] in
+                            guard let self, let index = self.tabBarItems.firstIndex(where: { AnyHashable(ObjectIdentifier($0.item)) == itemId }) else { return false }
+                            return self.onPhysicalTap?(index) ?? false
+                        },
                         action: { [weak self] isLongTap in
                             guard let self else {
                                 return

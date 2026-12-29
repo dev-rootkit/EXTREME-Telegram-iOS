@@ -281,7 +281,7 @@ private final class EXTREMEQRViewController: UIViewController {
     }
 
     @objc private func copyInvitation() {
-        UIPasteboard.general.string = self.payload
+        ExtremeHub.copy(self.payload)
     }
 
     @objc private func close() {
@@ -747,6 +747,47 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    private func sendExtremeSavedTest() {
+        let destination = self.context.account.peerId
+        guard case let .peer(peer) = self.chatLocation, peer == destination,
+              case nil = self.chatPresentationInterfaceState.subject else { return }
+        let prompt = UIAlertController(
+            title: "Тест в Избранном",
+            message: "Это реальная отправка себе. В Telegram сохранится шифротекст. Ключ AES-GCM останется на этом iPhone. Используйте вымышленную фразу.",
+            preferredStyle: .alert
+        )
+        prompt.addTextField { field in
+            field.text = "Привет! Как дела?"
+            field.autocorrectionType = .no
+        }
+        prompt.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "Отправить себе", style: .default, handler: { [weak self, weak prompt] _ in
+            guard let self, let text = prompt?.textFields?.first?.text,
+                  case let .peer(current) = self.chatLocation, current == destination,
+                  self.context.account.peerId == destination else { return }
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 1024 else {
+                self.presentEXTREMENotice("Введите фразу длиной от 1 до 1024 байт.")
+                return
+            }
+            do {
+                let wire = try EXTREMESavedTest.seal(text, accountID: destination.id._internalGetInt64Value())
+                let outgoing = EnqueueMessage.message(text: wire, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                let _ = (enqueueMessages(account: self.context.account, peerId: destination, messages: [outgoing])
+                |> deliverOnMainQueue).startStandalone(next: { [weak self] ids in
+                    guard let self, self.chatLocation.peerId == destination else { return }
+                    guard ids.count == 1, ids[0] != nil else {
+                        self.presentEXTREMENotice("Не удалось поставить сообщение в очередь.")
+                        return
+                    }
+                    self.historyNode.scrollToEndOfHistory()
+                })
+            } catch {
+                self.presentEXTREMENotice("Не удалось зашифровать фразу. Сообщение не отправлено.")
+            }
+        }))
+        self.presentEXTREMEController(prompt)
+    }
+
     private func showExtremePanel() {
         self.view.endEditing(true)
         let panel = ExtremePanelController(style: .insetGrouped)
@@ -794,8 +835,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             mode(.encryption, "E · Шифрование", "Только для проверенной пары", "lock.fill", .systemTeal),
             mode(.encryptionAndCustomEncoding, "E+CE · Оба режима", "Кодирование и шифрование", "lock.shield.fill", .systemIndigo)
         ]
+        var diagnostics = [test]
+        if case let .peer(id) = self.chatLocation, id == self.context.account.peerId, case nil = self.chatPresentationInterfaceState.subject {
+            diagnostics.insert(self.extremeCommand("paperplane.fill", .systemPurple, "Тест в Избранном", "Реальная отправка себе · AES-GCM") { [weak self] in
+                self?.sendExtremeSavedTest()
+            }, at: 0)
+        }
         panel.groups = [
-            ExtremeGroup("Диагностика", [test]),
+            ExtremeGroup("Диагностика", diagnostics),
             ExtremeGroup("Режим сообщения", modes, note: "Для E и E+CE сначала сверьте отпечатки с собеседником."),
             ExtremeGroup("Этот чат", [pairing, keys]),
             ExtremeGroup("Алгоритм", [algorithm(.chaCha20Poly1305), algorithm(.aes256GCM)], note: "Применяется к новым зашифрованным сообщениям во всех чатах.")
@@ -886,7 +933,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         preferredStyle: .alert
                     )
                     detail.addAction(UIAlertAction(title: "Скопировать", style: .default, handler: { _ in
-                        UIPasteboard.general.string = key.fingerprint
+                        ExtremeHub.copy(key.fingerprint)
                     }))
                     detail.addAction(UIAlertAction(title: "Готово", style: .cancel))
                     self?.presentEXTREMEController(detail)
@@ -1138,7 +1185,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 self?.presentEXTREMEController(controller)
             }))
             alert.addAction(UIAlertAction(title: "Скопировать код", style: .default, handler: { _ in
-                UIPasteboard.general.string = invitation.payload
+                ExtremeHub.copy(invitation.payload)
             }))
             alert.addAction(UIAlertAction(title: "Готово", style: .cancel))
             self.presentEXTREMEController(alert)
@@ -1260,7 +1307,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 self?.presentEXTREMEController(controller)
             }))
             result.addAction(UIAlertAction(title: "Скопировать ответ", style: .default, handler: { _ in
-                UIPasteboard.general.string = response.payload
+                ExtremeHub.copy(response.payload)
             }))
             result.addAction(UIAlertAction(title: "Готово", style: .cancel))
             self.presentEXTREMEController(result)
@@ -1312,7 +1359,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 preferredStyle: .alert
             )
             result.addAction(UIAlertAction(title: "Скопировать отпечаток", style: .default, handler: { _ in
-                UIPasteboard.general.string = completion.fingerprint
+                ExtremeHub.copy(completion.fingerprint)
             }))
             result.addAction(UIAlertAction(title: "Готово", style: .cancel))
             self.presentEXTREMEController(result)
