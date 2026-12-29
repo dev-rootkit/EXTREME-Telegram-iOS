@@ -230,6 +230,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
 @objc(AppDelegate) class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate, UNUserNotificationCenterDelegate, URLSessionDelegate, URLSessionTaskDelegate {
     @objc var window: UIWindow?
+    private(set) var startupStorageError: String?
+    private var usesPrivateStorage = false
     var nativeWindow: (UIWindow & WindowHost)?
     var mainWindow: Window1!
     private var statusBarHost: ApplicationStatusBarHost?
@@ -308,7 +310,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let appGroupName = "group.\(baseAppBundleId)"
 
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
-        configuration.sharedContainerIdentifier = appGroupName
+        if !self.usesPrivateStorage {
+            configuration.sharedContainerIdentifier = appGroupName
+        }
         configuration.isDiscretionary = false
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
         self.urlSessions.append(session)
@@ -561,11 +565,33 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let baseAppBundleId = Bundle.main.bundleIdentifier!
         let appGroupName = "group.\(baseAppBundleId)"
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
-            BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
-        })
-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
-        
+        let appGroupUrl: URL
+        do {
+            let storage = try ExtremeAppStorage.resolve(
+                bundleId: baseAppBundleId,
+                groupURL: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName),
+                supportURL: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            )
+            appGroupUrl = storage.url
+            self.usesPrivateStorage = storage.isPrivate
+        } catch {
+            self.startupStorageError = "Не удалось открыть хранилище приложения. Проверьте Bundle ID и App Groups. (S1)"
+            return true
+        }
+        do {
+            try PasscodeEnvironment.shared.configure(PasscodeConfiguration(
+                appGroupIdentifier: appGroupName,
+                processRole: .mainApp,
+                biometricKeychainService: walletBiometricKeychainService,
+                usePrivateKeychain: self.usesPrivateStorage
+            ), privateAccessGroup: {
+                BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
+            })
+        } catch {
+            self.startupStorageError = "Не удалось настроить хранилище код-пароля. (S2)"
+            return true
+        }
+
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         self.buildConfig = buildConfig
         let signatureDict = BuildConfigExtra.signatureDict()
@@ -687,11 +713,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             networkEngineFactory: RustNetworkEngineFactory()
         )
         
-        guard let appGroupUrl = maybeAppGroupUrl else {
-            self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
-            return true
-        }
-        
         var isDebugConfiguration = false
         #if DEBUG
         isDebugConfiguration = true
@@ -751,12 +772,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         
         if !writeAbilityTestSuccess {
-            let alertController = UIAlertController(title: nil, message: "The device does not have sufficient free space.", preferredStyle: .alert)
-            alertController.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
-                preconditionFailure()
-            }))
-            self.mainWindow?.presentNative(alertController)
-            
+            self.startupStorageError = "Не удалось записать данные. Проверьте свободное место на устройстве. (S3)"
             return true
         }
         

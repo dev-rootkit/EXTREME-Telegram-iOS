@@ -12,6 +12,14 @@ xcode-select -p
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
 
+echo "--- Check launch sources and standalone storage selection"
+ui=submodules/TelegramUI/Sources
+xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" \
+  submodules/PasscodeCore/Sources/Passcode.swift
+storage_test=$(mktemp -d)
+xcrun swiftc "$ui/ExtremeAppStorage.swift" .buildkite/CheckAppStorage.swift -o "$storage_test/check"
+"$storage_test/check"
+
 echo "--- Verify Metal with a Telegram shader"
 if ! xcrun metal --version; then
   xcodebuild -downloadComponent MetalToolchain

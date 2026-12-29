@@ -19,6 +19,22 @@ import UIKit
         guard let appDelegate = self.appDelegate else {
             return
         }
+        // Launch runs before there is a scene to present an alert on.
+        if let message = appDelegate.startupStorageError {
+            let window = UIWindow(windowScene: windowScene)
+            let controller = UIViewController()
+            let label = UILabel()
+            label.backgroundColor = .systemBackground
+            label.textColor = .label
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.text = message
+            controller.view = label
+            window.rootViewController = controller
+            self.window = window
+            window.makeKeyAndVisible()
+            return
+        }
         #if targetEnvironment(macCatalyst)
         if let titlebar = windowScene.titlebar {
             if #available(macCatalyst 17.0, *) {

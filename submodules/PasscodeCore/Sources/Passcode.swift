@@ -14,12 +14,14 @@ public struct PasscodeConfiguration: Equatable, Sendable {
     public let processRole: ProcessRole
     public let biometricKeychainService: String?
     public let keychainScope: String?
+    fileprivate let usePrivateKeychain: Bool
 
-    public init(appGroupIdentifier: String, processRole: ProcessRole, biometricKeychainService: String? = nil, keychainScope: String? = nil) {
+    public init(appGroupIdentifier: String, processRole: ProcessRole, biometricKeychainService: String? = nil, keychainScope: String? = nil, usePrivateKeychain: Bool = false) {
         self.appGroupIdentifier = appGroupIdentifier
         self.processRole = processRole
         self.biometricKeychainService = biometricKeychainService
         self.keychainScope = keychainScope
+        self.usePrivateKeychain = usePrivateKeychain
     }
 }
 
@@ -73,6 +75,9 @@ public final class PasscodeEnvironment: @unchecked Sendable {
         self.mutex.lock()
         defer { self.mutex.unlock() }
         guard let configuration = self.configuration else { throw PasscodeError.unavailable }
+        if configuration.usePrivateKeychain {
+            return try self.privateAccessGroupLocked()
+        }
         return configuration.appGroupIdentifier
     }
 
@@ -89,6 +94,10 @@ public final class PasscodeEnvironment: @unchecked Sendable {
     public func privateAccessGroup() throws -> String {
         self.mutex.lock()
         defer { self.mutex.unlock() }
+        return try self.privateAccessGroupLocked()
+    }
+
+    private func privateAccessGroupLocked() throws -> String {
         guard let configuration = self.configuration, configuration.processRole == .mainApp else { throw PasscodeError.unavailable }
         if let group = self.resolvedPrivateAccessGroup { return group }
         guard let group = self.resolvePrivateAccessGroup?(), !group.isEmpty else {
