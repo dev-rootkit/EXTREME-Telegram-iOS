@@ -40,6 +40,7 @@ git -C "$package" fetch --depth 1 https://github.com/dev-rootkit/build_202601202
 git -C "$package" checkout --detach FETCH_HEAD
 integrated=$(mktemp -d)
 cp -R "$package/Package.swift" "$package/Tests" submodules/EXTREME/Sources "$integrated/"
+cp .buildkite/EXTREMELocalTestTests.swift "$integrated/Tests/EXTREMETests/"
 python3 .buildkite/test-with-keychain.py "$integrated"
 
 echo "--- Fetch history and pinned submodules"

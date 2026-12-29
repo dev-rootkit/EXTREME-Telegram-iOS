@@ -733,6 +733,53 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    private var extremeLocalTestRunning = false
+
+    private func presentEXTREMELocalTest() {
+        guard !self.extremeLocalTestRunning else {
+            self.presentEXTREMENotice("Локальная проверка ещё выполняется.")
+            return
+        }
+        let prompt = UIAlertController(
+            title: "Тест на одном iPhone",
+            message: "Два временных участника сверят отпечатки и обменяются фразой в CE, E и E+CE. В Telegram ничего не отправится. Введите короткую тестовую фразу без личных данных.",
+            preferredStyle: .alert
+        )
+        prompt.addTextField { field in
+            field.text = "Привет, EXTREME!"
+            field.autocorrectionType = .no
+        }
+        prompt.addAction(UIAlertAction(title: "Запустить", style: .default, handler: { [weak self, weak prompt] _ in
+            guard let self, !self.extremeLocalTestRunning, let text = prompt?.textFields?.first?.text else { return }
+            self.extremeLocalTestRunning = true
+            let peer = self.chatLocation.peerId
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let result: String
+                do {
+                    let checks = try EXTREMELocalTest.run(text: text)
+                    result = checks.map { "✓ " + $0 }.joined(separator: "\n") + "\n\nДля E и E+CE\nA → B · ChaCha20-Poly1305\nB → A · AES-256-GCM\n\nТестовые ключи удалены."
+                } catch let failure as EXTREMELocalTest.Failure {
+                    result = "Проверка остановлена\n" + failure.stage
+                } catch {
+                    result = "Не удалось выполнить локальную проверку."
+                }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.extremeLocalTestRunning = false
+                    guard self.chatLocation.peerId == peer else { return }
+                    let report = UIAlertController(title: "Локальный тест EXTREME", message: result, preferredStyle: .alert)
+                    report.addAction(UIAlertAction(title: "Повторить", style: .default, handler: { [weak self] _ in
+                        self?.presentEXTREMELocalTest()
+                    }))
+                    report.addAction(UIAlertAction(title: "Готово", style: .cancel))
+                    self.presentEXTREMEController(report)
+                }
+            }
+        }))
+        prompt.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        self.presentEXTREMEController(prompt)
+    }
+
     private func presentEXTREMEPairingMenu() {
         let alert = UIAlertController(title: "EXTREME — сопряжение", message: "Создайте приглашение или обменяйтесь данными сопряжения с собеседником.", preferredStyle: .actionSheet)
         alert.addAction(UIAlertAction(title: "Создать приглашение", style: .default, handler: { [weak self] _ in
@@ -2466,6 +2513,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 message: nil,
                 preferredStyle: .actionSheet
             )
+            alert.addAction(UIAlertAction(title: "Тест на одном iPhone", style: .default, handler: { [weak self] _ in
+                self?.presentEXTREMELocalTest()
+            }))
             alert.addAction(UIAlertAction(title: "N — Normal", style: .default, handler: { [weak self] _ in
                 self?.setEXTREMEMessageMode(.normal)
             }))

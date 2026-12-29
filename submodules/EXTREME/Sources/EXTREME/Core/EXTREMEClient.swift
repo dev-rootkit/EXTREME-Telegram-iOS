@@ -263,21 +263,37 @@ public final class EXTREMEClient {
     private var responderResults: [UUID: ScopedPairingResult] = [:]
     private let pairingStateLock = NSLock()
 
-    public init() throws {
+    public convenience init() throws {
+        try self.init(localTest: nil)
+    }
+
+    init(localTest: EXTREMELocalTest.Participant?) throws {
         do {
-            let pairingStore = try ScopedPairingRecordStore()
-            let metadataStore = try ScopedKeyMetadataRepository()
+            let pairingStore: ScopedPairingRecordStore
+            let metadataStore: ScopedKeyMetadataRepository
+            let materials: KeyMaterialRepository
+            let usedInvitations: UsedInvitationStore
+            if let participant = localTest {
+                let integrity = PairingIntegrityKeyStore(service: participant.service)
+                pairingStore = try ScopedPairingRecordStore(fileURL: participant.file("pairings"), keyStore: integrity)
+                metadataStore = try ScopedKeyMetadataRepository(fileURL: participant.file("metadata"), integrityKey: integrity.loadOrCreateKey())
+                materials = KeyMaterialRepository(store: KeychainKeyStore(service: participant.service))
+                usedInvitations = try UsedInvitationStore(fileURL: participant.file("invitations"), keyStore: integrity)
+            } else {
+                pairingStore = try ScopedPairingRecordStore()
+                metadataStore = try ScopedKeyMetadataRepository()
+                materials = KeyMaterialRepository()
+                usedInvitations = try UsedInvitationStore()
+            }
             let manager = KeyManager()
             try manager.restoreScoped(from: metadataStore)
 
-            let materials = KeyMaterialRepository()
             let access = KeyAccessService(
                 keyManager: manager,
                 materialRepository: materials
             )
             let exporter = KeyExportService(keyAccessService: access)
 
-            let usedInvitations = try UsedInvitationStore()
             let invitationManager = try PairingInvitationManager(store: usedInvitations)
             let basePairingManager = PairingManager(invitationManager: invitationManager)
             let scopedManager = ScopedPairingManager(baseManager: basePairingManager)
@@ -285,7 +301,7 @@ public final class EXTREMEClient {
             self.pairingRecordStore = pairingStore
             self.keyManager = manager
             self.materialRepository = materials
-            self.messageService = ProtectedTextMessageService(keyAccess: access)
+            self.messageService = ProtectedTextMessageService(keyAccess: access, algorithm: localTest?.algorithm.internalValue)
             self.scopedPairingManager = scopedManager
             self.keyRegistrationService = ScopedKeyRegistrationService(
                 keyManager: manager,
