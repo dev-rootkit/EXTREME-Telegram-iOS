@@ -54,6 +54,7 @@ load(
     "telegram_bazel_path",
     "telegram_use_xcode_managed_codesigning",
     "telegram_bundle_id",
+    "telegram_app_specific_url_scheme",
     "telegram_aps_environment",
     "telegram_team_id",
     "telegram_enable_icloud",
@@ -421,7 +422,25 @@ plist_fragment(
 plist_fragment(
     name = "UrlTypesInfoPlist",
     extension = "plist",
-    template =
+    # A side-by-side installation must not compete with Telegram's URL handlers.
+    template = """
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLName</key>
+            <string>{bundle}</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>{scheme}</string>
+            </array>
+        </dict>
+    </array>
+    """.format(
+        bundle = telegram_bundle_id,
+        scheme = telegram_app_specific_url_scheme,
+    ) if telegram_bundle_id == "com.devrootkit.extreme" else
     """
     <key>CFBundleURLTypes</key>
     <array>

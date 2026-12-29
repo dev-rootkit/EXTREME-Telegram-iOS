@@ -574,6 +574,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             )
             appGroupUrl = storage.url
             self.usesPrivateStorage = storage.isPrivate
+        } catch ExtremeAppStorage.StorageError.sharedContainerUnavailable {
+            self.startupStorageError = "Пропал доступ к общей папке EXTREME. Восстановите подпись с прежней App Group, не удаляя приложение. (S4)"
+            return true
         } catch {
             self.startupStorageError = "Не удалось открыть хранилище приложения. Проверьте Bundle ID и App Groups. (S1)"
             return true

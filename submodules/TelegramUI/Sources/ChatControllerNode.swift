@@ -499,6 +499,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.setEXTREMEMessageMode(.normal)
         }))
         if self.sendMessages(messages, silent, nil, nil, false, false) {
+            self.historyNode.justSentTextMessage = true
             panel.textMessageEnqueued()
             completion()
         } else {
@@ -522,8 +523,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    private func canStartEXTREMEAction() -> Bool {
+        guard let pending = self.extremeAttemptId else { return true }
+        let alert = UIAlertController(title: "EXTREME", message: "Ждём подтверждения отправки. Прекращение отслеживания не отменяет отправку. Перед повтором проверьте чат.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Продолжить ожидание", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Прекратить отслеживание", style: .default, handler: { [weak self] _ in
+            guard let self, self.isEXTREMEAttempt(pending) else { return }
+            self.endEXTREMEAttempt()
+        }))
+        self.presentEXTREMEController(alert)
+        return false
+    }
+
     private func setEXTREMEMessageMode(_ mode: EXTREMEMessageMode) {
-        guard self.extremeMessageMode != mode else {
+        guard self.extremeMessageMode != mode, self.canStartEXTREMEAction() else {
             return
         }
         if mode == .encryption || mode == .encryptionAndCustomEncoding {
@@ -586,19 +599,28 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     // ChatPanelInterfaceInteraction only accepts Display.ViewController.
     // Present UIKit sheets in the chat's own window after the preceding sheet closes.
-    private func presentEXTREMEController(_ modal: UIViewController) {
+    private func presentEXTREMEController(_ modal: UIViewController, retries: Int = 12) {
+        let peerId = self.chatLocation.peerId
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.isNodeLoaded, var presenter = self.view.window?.rootViewController else {
+            guard let self, self.chatLocation.peerId == peerId, self.isNodeLoaded,
+                  modal.presentingViewController == nil,
+                  var presenter = self.view.window?.rootViewController else {
                 return
             }
             while let next = presenter.presentedViewController {
-                if next.isBeingDismissed {
-                    if let coordinator = next.transitionCoordinator {
-                        coordinator.animate(alongsideTransition: nil, completion: { [weak self] context in
-                            if !context.isCancelled {
-                                self?.presentEXTREMEController(modal)
-                            }
-                        })
+                if next.isBeingDismissed || next.isBeingPresented {
+                    guard retries > 0 else { return }
+                    // UIKit can decline to register a completion late in a transition.
+                    if let coordinator = next.transitionCoordinator,
+                       coordinator.animate(alongsideTransition: nil, completion: { [weak self] context in
+                           guard let self, !context.isCancelled, self.chatLocation.peerId == peerId else { return }
+                           self.presentEXTREMEController(modal, retries: retries - 1)
+                       }) {
+                        return
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                        guard let self, self.chatLocation.peerId == peerId else { return }
+                        self.presentEXTREMEController(modal, retries: retries - 1)
                     }
                     return
                 }
@@ -2428,7 +2450,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.open"
         self.textInputPanelNode?.customSecondaryLeftActionTitle = "N"
         self.textInputPanelNode?.customSecondaryLeftAction = .extreme(isVisible: true, action: { [weak self] _ in
-            guard let self else {
+            guard let self, self.canStartEXTREMEAction() else {
                 return
             }
             let selectedAlgorithm = self.extremeClient?.encryptionAlgorithm
@@ -2544,8 +2566,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             } else {
                                 count = Int32(ceil(CGFloat(self.chatPresentationInterfaceState.interfaceState.effectiveInputState.inputText.length) / 4096.0))
                             }
+                            let paidPeer = self.chatLocation.peerId
+                            let paidThread = self.chatLocation.threadId
+                            let paidRevision = self.extremeDraftRevision
+                            let paidDraft = self.chatPresentationInterfaceState.interfaceState.effectiveInputState.inputText
                             controller.presentPaidMessageAlertIfNeeded(count: count, completion: { [weak self] postpone in
-                                self?.sendCurrentMessage(postpone: postpone)
+                                guard let self, self.extremeMessageMode == .normal, self.extremeDraftRevision == paidRevision,
+                                      self.chatLocation.peerId == paidPeer, self.chatLocation.threadId == paidThread,
+                                      self.chatPresentationInterfaceState.interfaceState.effectiveInputState.inputText.isEqual(to: paidDraft) else { return }
+                                self.sendCurrentMessage(postpone: postpone)
                             })
                         } else {
                             self.sendCurrentMessage()
@@ -6797,10 +6826,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let interfaceState = self.chatPresentationInterfaceState.interfaceState
         let inputText = interfaceState.effectiveInputState.inputText.string
         if !isScheduledMessages, interfaceState.editMessage == nil, interfaceState.postSuggestionState == nil, interfaceState.forwardMessageIds == nil, let peerId = self.chatLocation.peerId, mayContainTypedEphemeralBotCommand(inputText) {
+            let threadId = self.chatLocation.threadId
+            let revision = self.extremeDraftRevision
             let _ = (self.context.engine.peers.peerCommands(id: peerId)
             |> take(1)
             |> deliverOnMainQueue).startStandalone(next: { [weak self] peerCommands in
-                guard let self else {
+                guard let self, self.extremeMessageMode == .normal, self.extremeDraftRevision == revision,
+                      self.chatLocation.peerId == peerId, self.chatLocation.threadId == threadId,
+                      self.chatPresentationInterfaceState.interfaceState.effectiveInputState.inputText.isEqual(to: interfaceState.effectiveInputState.inputText),
+                      self.chatPresentationInterfaceState.interfaceState.editMessage == nil,
+                      self.chatPresentationInterfaceState.interfaceState.postSuggestionState == nil,
+                      self.chatPresentationInterfaceState.interfaceState.forwardMessageIds == nil else {
                     return
                 }
 
@@ -6837,20 +6873,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
-        if self.extremeAttemptId != nil && self.extremeMessageMode != .normal {
-            let alert = UIAlertController(title: "EXTREME", message: "Waiting for send confirmation. Check the message in the chat before retrying.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Keep waiting", style: .cancel))
-            let pending = self.extremeAttemptId
-            alert.addAction(UIAlertAction(title: "Stop tracking", style: .default, handler: { [weak self] _ in
-                guard let self, self.extremeAttemptId == pending else { return }
-                self.endEXTREMEAttempt()
-            }))
-            self.presentEXTREMEController(alert)
-            return
-        }
+        guard self.canStartEXTREMEAction() else { return }
         let submittedMode = self.extremeMessageMode
         let submittedPeer = self.chatLocation.peerId
-        self.historyNode.justSentTextMessage = true
+        let submittedThread = self.chatLocation.threadId
+        let submittedRevision = self.extremeDraftRevision
+        let submittedPairing = self.extremeConversationPairingID
+        if submittedMode == .normal {
+            self.historyNode.justSentTextMessage = true
+        }
         
         if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
             richTextInputNode.applyAutocorrection()
@@ -6862,7 +6893,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             effectivePresentationInterfaceState = effectivePresentationInterfaceState.updatedInterfaceState { $0.withUpdatedEffectiveInputState(textInputPanelNode.inputTextState) }
         }
         
-        let submittedDraft = textInputPanelNode.inputTextState.inputText
+        let submittedDraft = NSAttributedString(attributedString: textInputPanelNode.inputTextState.inputText)
         if self.extremeMessageMode != .normal,
            effectivePresentationInterfaceState.interfaceState.editMessage != nil,
            effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil {
@@ -6909,7 +6940,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                     actions.append(contentsOf: [
                         TextAlertAction(type: .genericAction, title: strings.RichText_SendWithoutFormatting, action: { [weak self] in
-                            self?.sendCurrentMessage(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, postpone: postpone, messageEffect: messageEffect, sendWithoutFormatting: true, completion: completion)
+                            guard let self, self.chatLocation.peerId == submittedPeer,
+                                  self.chatLocation.threadId == submittedThread, self.extremeMessageMode == submittedMode,
+                                  self.extremeDraftRevision == submittedRevision, self.extremeConversationPairingID == submittedPairing,
+                                  let panel = self.inputPanelNode as? ChatTextInputPanelNode,
+                                  panel.inputTextState.inputText.isEqual(to: submittedDraft) else { return }
+                            self.sendCurrentMessage(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, postpone: postpone, messageEffect: messageEffect, sendWithoutFormatting: true, completion: completion)
                         }),
                         TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {})
                     ])
@@ -7241,6 +7277,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         }
                     }
                     guard self.extremeMessageMode == submittedMode, self.chatLocation.peerId == submittedPeer else { return }
+                    if submittedMode != .normal {
+                        guard self.extremeAttemptId == nil, self.extremeDraftRevision == submittedRevision,
+                              self.extremeConversationPairingID == submittedPairing, self.chatLocation.threadId == submittedThread,
+                              let panel = self.inputPanelNode as? ChatTextInputPanelNode,
+                              panel.inputTextState.inputText.isEqual(to: submittedDraft) else { return }
+                    }
                     guard self.prepareEXTREMEOutgoingMessages(
                         &messages,
                         overrideThreadId: overrideThreadId,
@@ -7253,8 +7295,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                     
                     if submittedMode != .normal {
-                        guard messages.count == 1, let panel = self.inputPanelNode as? ChatTextInputPanelNode,
-                          panel.inputTextState.inputText.isEqual(to: submittedDraft) else { return }
+                        guard messages.count == 1, let panel = self.inputPanelNode as? ChatTextInputPanelNode else { return }
                         let id = Int64.random(in: 0 ..< Int64.max)
                         messages[0] = messages[0].withUpdatedCorrelationId(id)
                         self.sendEXTREMEText(messages, id: id, silent: silentPosting, panel: panel, completion: completion)
@@ -7330,6 +7371,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                 }
                 
+                // Validate protected text before Telegram can stop history updates
+                // or transfer a draft to a new bot topic.
+                if submittedMode != .normal {
+                    doSend(nil)
+                    return
+                }
+
                 var targetThreadId: Int64?
                 var clearMainThreadForward = false
                 if self.chatLocation.threadId == nil, let user = self.chatPresentationInterfaceState.renderedPeer?.peer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum), botInfo.flags.contains(.forumManagedByUser) {
@@ -7831,11 +7879,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func prepareSwitchToChatLocation(chatLocation: ChatLocation, historyNode: ChatHistoryListNodeImpl, animationDirection: ChatControllerAnimateInnerChatSwitchDirection?) {
-        if self.chatLocation.threadId != chatLocation.threadId {
+        if self.chatLocation.threadId != chatLocation.threadId || self.chatLocation.peerId != chatLocation.peerId {
+            self.extremeDraftRevision &+= 1
             self.endEXTREMEAttempt()
         }
         if self.chatLocation.peerId != chatLocation.peerId {
-            self.endEXTREMEAttempt()
             self.extremeConversation = nil
             self.extremeConversationPairingID = nil
             if self.extremeMessageMode != .normal {

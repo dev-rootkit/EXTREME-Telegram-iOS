@@ -1001,20 +1001,20 @@ extension ChatControllerImpl {
             guard let strongSelf = self else {
                 return false
             }
-            strongSelf.companionNoteOutgoing(messages)
-
-            var correlationIds: [Int64] = []
-            for message in messages {
-                switch message {
-                case let .message(_, _, _, _, _, _, _, _, correlationId, _):
-                    if let correlationId = correlationId {
-                        correlationIds.append(correlationId)
-                    }
-                default:
-                    break
+            // Only the composer creates a tracked protected message.
+            let protectedId: Int64?
+            if strongSelf.chatDisplayNode.extremeMessageMode != .normal {
+                guard messages.count == 1, scheduleTime == nil, repeatPeriod == nil, !postpone,
+                      !isAnyMessageTextPartitioned, strongSelf.chatLocation.threadId == nil,
+                      case let .message(_, _, _, _, _, _, _, _, correlationId, _) = messages[0],
+                      let correlationId, strongSelf.chatDisplayNode.isEXTREMEAttempt(correlationId) else {
+                    strongSelf.chatDisplayNode.presentEXTREMENotice("Не удалось подтвердить отправку. Сообщение не отправлено.")
+                    return false
                 }
+                protectedId = correlationId
+            } else {
+                protectedId = nil
             }
-            strongSelf.commitPurposefulAction()
             
             // Whether the messages were taken to be sent: past the refusals below.
             var isAccepted = false
@@ -1079,9 +1079,10 @@ extension ChatControllerImpl {
                     }
                 }
                 
-                let attemptId = correlationIds.count == 1 ? correlationIds.first : nil
-                let protectedId = attemptId.flatMap { strongSelf.chatDisplayNode.isEXTREMEAttempt($0) ? $0 : nil }
+                strongSelf.companionNoteOutgoing(messages)
+                strongSelf.commitPurposefulAction()
                 let _ = (strongSelf.shouldDivertMessagesToScheduled(messages: transformedMessages)
+                |> take(1)
                 |> deliverOnMainQueue).start(next: { shouldDivert in
                     if let protectedId {
                         guard strongSelf.chatDisplayNode.isEXTREMEAttempt(protectedId) else { return }
@@ -1161,6 +1162,8 @@ extension ChatControllerImpl {
                     donateSendMessageIntent(account: strongSelf.context.account, sharedContext: strongSelf.context.sharedContext, intentContext: .chat, peerIds: [peerId])
                 })
             } else if case let .customChatContents(customChatContents) = strongSelf.subject {
+                strongSelf.companionNoteOutgoing(messages)
+                strongSelf.commitPurposefulAction()
                 switch customChatContents.kind {
                 case .hashTagSearch:
                     break

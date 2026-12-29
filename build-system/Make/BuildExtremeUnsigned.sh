@@ -22,6 +22,7 @@ import sys
 
 config = json.loads(Path("build-system/appstore-configuration.json").read_text())
 config["bundle_id"] = sys.argv[2]
+config["app_specific_url_scheme"] = "extremetg"
 Path(sys.argv[1]).write_text(json.dumps(config))
 PY
 
@@ -79,6 +80,13 @@ with zipfile.ZipFile("bazel-bin/Telegram/Telegram.ipa") as ipa:
     info = plistlib.loads(ipa.read(apps[0]))
     if info.get("CFBundleIdentifier") != expected or info.get("CFBundleDisplayName") != "EXTREME":
         raise SystemExit("Unexpected EXTREME app identifier or display name")
+    schemes = [scheme for item in info.get("CFBundleURLTypes", []) for scheme in item.get("CFBundleURLSchemes", [])]
+    if schemes != ["extremetg"]:
+        raise SystemExit(f"Unexpected URL schemes: {schemes}")
+    executable = info.get("CFBundleExecutable", "")
+    binary = apps[0].rsplit("/", 1)[0] + "/" + executable
+    if not executable or "/" in executable or binary not in names or ipa.getinfo(binary).file_size == 0:
+        raise SystemExit("Missing or empty EXTREME executable")
     seen = {expected}
     for path in names:
         if path.endswith((".appex/Info.plist", ".app/Info.plist")) and path != apps[0]:
