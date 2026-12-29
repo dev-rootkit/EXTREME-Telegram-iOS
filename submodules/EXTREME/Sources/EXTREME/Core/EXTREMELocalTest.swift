@@ -41,7 +41,7 @@ public enum EXTREMELocalTest {
     }
 
     /// Returns only successful checks. No transport payloads or keys leave the test.
-    public static func run(text: String) throws -> [String] {
+    public static func run(text: String, progress: (Int) -> Void = { _ in }) throws -> [String] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               text.utf8.count <= 96 else { throw Failure(stage: "Введите короткую фразу до 96 байт") }
         lock.lock()
@@ -63,6 +63,7 @@ public enum EXTREMELocalTest {
             let first = try a.completeInitiatedPairing(pairingID: id, responsePayload: reply.payload)
             let second = try b.completeAcceptedPairing(pairingID: id)
             checks.append("Сопряжение A ↔ B")
+            progress(checks.count)
 
             stage = "Сверка отпечатков"
             guard first.pairingID == id, second.pairingID == id,
@@ -74,6 +75,7 @@ public enum EXTREMELocalTest {
             let left = try a.openConversation(pairingID: id, accountID: 1, peerNamespace: .user, peerID: 2)
             let right = try b.openConversation(pairingID: id, accountID: 2, peerNamespace: .user, peerID: 1)
             checks.append("Отпечатки совпали")
+            progress(checks.count)
 
             let modes: [(String, EXTREMEOutgoingTextMode)] = [
                 ("CE", .customEncoding), ("E", .encrypted), ("E+CE", .encryptedAndCustomEncoded)
@@ -89,6 +91,7 @@ public enum EXTREMELocalTest {
                 let received = try receive(inbound, mode: mode, client: a, chat: left)
                 guard received.utf8.elementsEqual(answer.utf8) else { throw Failure(stage: stage) }
                 checks.append(name + " · A ↔ B")
+                progress(checks.count)
             }
         } catch {
             do { try clean() } catch { throw Failure(stage: "Очистка тестового хранилища") }

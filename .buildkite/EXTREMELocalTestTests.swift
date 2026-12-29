@@ -4,7 +4,9 @@ import EXTREME
 final class EXTREMELocalTestTests: XCTestCase {
     func testIndependentRuns() throws {
         for phrase in ["Привет, EXTREME!", "Test 🔁"] {
-            let checks = try EXTREMELocalTest.run(text: phrase)
+            var progress: [Int] = []
+            let checks = try EXTREMELocalTest.run(text: phrase) { progress.append($0) }
+            XCTAssertEqual(progress, [1, 2, 3, 4, 5])
             XCTAssertEqual(checks.count, 5)
             XCTAssertFalse(checks.joined().contains(phrase))
         }

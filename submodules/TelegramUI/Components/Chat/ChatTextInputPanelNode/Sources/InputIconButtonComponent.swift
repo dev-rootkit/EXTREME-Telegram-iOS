@@ -84,26 +84,49 @@ final class InputIconButtonComponent: Component {
                 self.iconView.image = (component.name.hasPrefix("system:") ? UIImage(systemName: String(component.name.dropFirst("system:".count))) : UIImage(bundleImageName: component.name))?.withRenderingMode(.alwaysTemplate)
             }
             
-            let extremeTint: UIColor? = component.overlayText.map { $0 == "N" ? UIColor.darkGray : UIColor.systemPurple }
-            self.iconView.tintColor = extremeTint ?? component.theme.chat.inputPanel.panelControlColor
+            let size = CGSize(width: 40.0, height: 40.0)
+            let control = component.theme.chat.inputPanel.panelControlColor
+            let tint: UIColor
+            let description: String?
+            switch component.overlayText {
+            case "N":
+                tint = control
+                description = "Обычный режим"
+            case "CE":
+                tint = .systemPurple
+                description = "Кодирование без шифрования"
+            case "E":
+                tint = .systemTeal
+                description = "Шифрование"
+            case "E+CE":
+                tint = component.theme.overallDarkAppearance ? .systemCyan : .systemIndigo
+                description = "Шифрование и кодирование"
+            default:
+                tint = control
+                description = nil
+            }
+            self.button.accessibilityLabel = description == nil ? nil : "EXTREME"
+            self.button.accessibilityValue = description
+            self.iconView.isAccessibilityElement = false
+            self.overlayLabel.isAccessibilityElement = false
+            self.iconView.tintColor = tint
+            self.iconView.contentMode = .scaleAspectFit
             self.overlayLabel.text = component.overlayText
             self.overlayLabel.isHidden = component.overlayText == nil
             self.overlayLabel.textAlignment = .center
-            self.overlayLabel.font = UIFont.systemFont(ofSize: component.overlayText == "E+CE" ? 6.5 : 8.0, weight: .bold)
+            self.overlayLabel.font = UIFont.systemFont(ofSize: 10, weight: .bold)
             self.overlayLabel.adjustsFontSizeToFitWidth = true
-            self.overlayLabel.minimumScaleFactor = 0.6
-            self.overlayLabel.textColor = extremeTint ?? component.theme.chat.inputPanel.panelControlColor
-            
+            self.overlayLabel.minimumScaleFactor = 0.8
+            self.overlayLabel.textColor = tint
             self.component = component
             self.state = state
-            
-            let size = CGSize(width: 40.0, height: 40.0)
-            
-            if let image = self.iconView.image {
+            if component.overlayText != nil {
+                self.iconView.frame = CGRect(x: 10, y: 4, width: 20, height: 18)
+                self.overlayLabel.frame = CGRect(x: 2, y: 23, width: 36, height: 13)
+            } else if let image = self.iconView.image {
                 self.iconView.frame = image.size.centered(in: CGRect(origin: CGPoint(), size: size))
             }
-            self.overlayLabel.frame = CGRect(x: 5.0, y: 14.0, width: 30.0, height: 12.0)
-            
+
             transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
             self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
             

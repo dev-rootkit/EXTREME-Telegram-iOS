@@ -733,84 +733,93 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
-    private var extremeLocalTestRunning = false
+    private typealias ExtremeRow = ExtremePanelController.Row
+    private typealias ExtremeGroup = ExtremePanelController.Group
 
-    private func presentEXTREMELocalTest() {
-        guard !self.extremeLocalTestRunning else {
-            self.presentEXTREMENotice("Локальная проверка ещё выполняется.")
-            return
-        }
-        let prompt = UIAlertController(
-            title: "Тест на одном iPhone",
-            message: "Два временных участника сверят отпечатки и обменяются фразой в CE, E и E+CE. В Telegram ничего не отправится. Введите короткую тестовую фразу без личных данных.",
-            preferredStyle: .alert
-        )
-        prompt.addTextField { field in
-            field.text = "Привет, EXTREME!"
-            field.autocorrectionType = .no
-        }
-        prompt.addAction(UIAlertAction(title: "Запустить", style: .default, handler: { [weak self, weak prompt] _ in
-            guard let self, !self.extremeLocalTestRunning, let text = prompt?.textFields?.first?.text else { return }
-            self.extremeLocalTestRunning = true
-            let peer = self.chatLocation.peerId
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let result: String
-                do {
-                    let checks = try EXTREMELocalTest.run(text: text)
-                    result = checks.map { "✓ " + $0 }.joined(separator: "\n") + "\n\nДля E и E+CE\nA → B · ChaCha20-Poly1305\nB → A · AES-256-GCM\n\nТестовые ключи удалены."
-                } catch let failure as EXTREMELocalTest.Failure {
-                    result = "Проверка остановлена\n" + failure.stage
-                } catch {
-                    result = "Не удалось выполнить локальную проверку."
-                }
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.extremeLocalTestRunning = false
-                    guard self.chatLocation.peerId == peer else { return }
-                    let report = UIAlertController(title: "Локальный тест EXTREME", message: result, preferredStyle: .alert)
-                    report.addAction(UIAlertAction(title: "Повторить", style: .default, handler: { [weak self] _ in
-                        self?.presentEXTREMELocalTest()
-                    }))
-                    report.addAction(UIAlertAction(title: "Готово", style: .cancel))
-                    self.presentEXTREMEController(report)
-                }
+    private func extremeCommand(_ icon: String, _ color: UIColor, _ title: String, _ detail: String? = nil, action: @escaping () -> Void) -> ExtremeRow {
+        let peer = self.chatLocation.peerId
+        let thread = self.chatLocation.threadId
+        return ExtremeRow(icon, color, title, detail) { panel in
+            panel.finish { [weak self] in
+                guard let self, self.chatLocation.peerId == peer, self.chatLocation.threadId == thread else { return }
+                action()
             }
-        }))
-        prompt.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.presentEXTREMEController(prompt)
+        }
     }
 
-    private func presentEXTREMEPairingMenu() {
-        let alert = UIAlertController(title: "EXTREME — сопряжение", message: "Создайте приглашение или обменяйтесь данными сопряжения с собеседником.", preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Создать приглашение", style: .default, handler: { [weak self] _ in
-            self?.createEXTREMEInvitation()
-        }))
-        alert.addAction(UIAlertAction(title: "Сканировать QR-приглашение", style: .default, handler: { [weak self] _ in
-            self?.scanEXTREMEInvitation()
-        }))
-        alert.addAction(UIAlertAction(title: "Ответить на приглашение", style: .default, handler: { [weak self] _ in
-            self?.acceptEXTREMEInvitation()
-        }))
-        alert.addAction(UIAlertAction(title: "Сканировать QR-ответ", style: .default, handler: { [weak self] _ in
-            self?.scanEXTREMEInitiatorResponse()
-        }))
-        alert.addAction(UIAlertAction(title: "Завершить сопряжение", style: .default, handler: { [weak self] _ in
-            self?.completeEXTREMEInitiatorPairing()
-        }))
-        alert.addAction(UIAlertAction(title: "Проверить отпечаток", style: .default, handler: { [weak self] _ in
-            self?.verifyEXTREMEFingerprint()
-        }))
-        alert.addAction(UIAlertAction(title: "Open verified chat", style: .default, handler: { [weak self] _ in
-            self?.chooseEXTREMESavedPairing()
-        }))
-        alert.addAction(UIAlertAction(title: "Менеджер ключей", style: .default, handler: { [weak self] _ in
+    private func showExtremePanel() {
+        self.view.endEditing(true)
+        let panel = ExtremePanelController(style: .insetGrouped)
+        panel.title = "EXTREME"
+        self.configureExtremePanel(panel)
+        self.presentEXTREMEController(panel.sheet(dark: self.chatPresentationInterfaceState.theme.overallDarkAppearance))
+    }
+
+    private func configureExtremePanel(_ panel: ExtremePanelController) {
+        let peer = self.chatLocation.peerId
+        let thread = self.chatLocation.threadId
+        let selected = self.extremeClient?.encryptionAlgorithm
+        func mode(_ value: EXTREMEMessageMode, _ title: String, _ detail: String, _ symbol: String, _ color: UIColor) -> ExtremeRow {
+            return ExtremeRow(symbol, color, title, detail, selected: self.extremeMessageMode == value) { [weak self] page in
+                page.finish { [weak self] in
+                    guard let self, self.chatLocation.peerId == peer, self.chatLocation.threadId == thread else { return }
+                    self.setEXTREMEMessageMode(value)
+                }
+            }
+        }
+        func algorithm(_ value: EXTREMEEncryptionAlgorithm) -> ExtremeRow {
+            return ExtremeRow("cpu", .systemIndigo, value.rawValue, selected: value == selected) { [weak self] page in
+                guard let self, self.chatLocation.peerId == peer, self.chatLocation.threadId == thread else { return }
+                guard let client = self.extremeClient else {
+                    page.finish { [weak self] in self?.presentEXTREMEError(EXTREMEClientError.persistenceUnavailable) }
+                    return
+                }
+                client.encryptionAlgorithm = value
+                self.configureExtremePanel(page)
+            }
+        }
+        let pairing = ExtremeRow("person.2.fill", .systemBlue, "Сопряжение", self.extremeConversation == nil ? "Подключить собеседника" : "Сопряжение открыто") { [weak self] page in
+            guard let self, self.chatLocation.peerId == peer, self.chatLocation.threadId == thread else { return }
+            self.pushExtremePairing(from: page)
+        }
+        let test = ExtremeRow("iphone", .systemIndigo, "Тест на одном iPhone", "Два участника · без отправки в чат") { page in
+            page.navigationController?.pushViewController(ExtremeTestController(), animated: true)
+        }
+        let keys = self.extremeCommand("key.fill", .systemOrange, "Менеджер ключей") { [weak self] in
             self?.presentEXTREMEKeyManager()
-        }))
-        alert.addAction(UIAlertAction(title: "Отменить незавершённое сопряжение…", style: .destructive, handler: { [weak self] _ in
-            self?.cancelEXTREMEPairing()
-        }))
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.presentEXTREMEController(alert)
+        }
+        let modes: [ExtremeRow] = [
+            mode(.normal, "N · Обычный", "Отправка через Telegram", "lock.open", .secondaryLabel),
+            mode(.customEncoding, "CE · Кодирование", "Без шифрования", "textformat", .systemPurple),
+            mode(.encryption, "E · Шифрование", "Только для проверенной пары", "lock.fill", .systemTeal),
+            mode(.encryptionAndCustomEncoding, "E+CE · Оба режима", "Кодирование и шифрование", "lock.shield.fill", .systemIndigo)
+        ]
+        panel.groups = [
+            ExtremeGroup("Диагностика", [test]),
+            ExtremeGroup("Режим сообщения", modes, note: "Для E и E+CE сначала сверьте отпечатки с собеседником."),
+            ExtremeGroup("Этот чат", [pairing, keys]),
+            ExtremeGroup("Алгоритм", [algorithm(.chaCha20Poly1305), algorithm(.aes256GCM)], note: "Применяется к новым зашифрованным сообщениям во всех чатах.")
+        ]
+    }
+
+    private func pushExtremePairing(from parent: ExtremePanelController) {
+        let page = ExtremePanelController(style: .insetGrouped)
+        page.title = "Сопряжение"
+        let invite = self.extremeCommand("plus.circle.fill", .systemBlue, "Создать приглашение", "Показать QR или скопировать код") { [weak self] in self?.createEXTREMEInvitation() }
+        let scan = self.extremeCommand("qrcode.viewfinder", .systemIndigo, "Сканировать приглашение") { [weak self] in self?.scanEXTREMEInvitation() }
+        let accept = self.extremeCommand("doc.on.clipboard", .systemIndigo, "Ввести код приглашения") { [weak self] in self?.acceptEXTREMEInvitation() }
+        let response = self.extremeCommand("qrcode.viewfinder", .systemBlue, "Сканировать ответ") { [weak self] in self?.scanEXTREMEInitiatorResponse() }
+        let manual = self.extremeCommand("keyboard", .systemBlue, "Ввести ответ вручную") { [weak self] in self?.completeEXTREMEInitiatorPairing() }
+        let verify = self.extremeCommand("checkmark.shield.fill", .systemTeal, "Проверить отпечаток") { [weak self] in self?.verifyEXTREMEFingerprint() }
+        let open = self.extremeCommand("lock.open.fill", .systemTeal, "Открыть проверенный чат") { [weak self] in self?.chooseEXTREMESavedPairing() }
+        let cancel = self.extremeCommand("xmark.circle", .systemRed, "Отменить незавершённое сопряжение") { [weak self] in self?.cancelEXTREMEPairing() }
+        page.groups = [
+            ExtremeGroup("Вы начинаете", [invite, response, manual], note: "Передайте приглашение собеседнику, затем получите его ответ."),
+            ExtremeGroup("Вас пригласили", [scan, accept], note: "Передайте полученный ответ автору приглашения."),
+            ExtremeGroup("Для обоих участников", [verify, open], note: "Сравните полные отпечатки по независимому каналу."),
+            ExtremeGroup("Управление", [cancel])
+        ]
+        parent.navigationController?.pushViewController(page, animated: true)
     }
 
     private func cancelEXTREMEPairing() {
@@ -820,7 +829,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             preferredStyle: .alert
         )
         alert.addTextField { field in
-            field.placeholder = "Pairing ID (UUID)"
+            field.placeholder = "ID сопряжения (UUID)"
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
@@ -857,27 +866,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 peerNamespace: identity.peerNamespace,
                 peerID: identity.peerID
             )
-            let message: String
-            if keys.isEmpty {
-                message = "Для этого чата пока нет ключей. Создайте приглашение, чтобы начать сопряжение."
-            } else {
-                message = keys.enumerated().map { index, key in
-                    """
-                    Ключ \(index + 1) · \(key.status.rawValue)
-                    ID: \(key.keyID)
-                    Отпечаток: \(key.fingerprint)
-                    Создан: \(ISO8601DateFormatter().string(from: key.createdAt))
-                    Отправка: \(key.canEncrypt ? "разрешена" : "запрещена") · История: \(key.canDecrypt ? "доступна" : "недоступна")
-                    """
-                }.joined(separator: "\n\n")
-            }
-            let alert = UIAlertController(
-                title: "EXTREME — менеджер ключей",
-                message: message,
-                preferredStyle: .actionSheet
-            )
+            let panel = ExtremePanelController(style: .insetGrouped)
+            panel.title = "Ключи чата"
+            var groups: [ExtremeGroup] = []
             for key in keys {
-                alert.addAction(UIAlertAction(title: "Показать отпечаток · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                let status: String
+                switch key.status {
+                case .active: status = "Активен"
+                case .pending: status = "Ожидает"
+                case .verified: status = "Проверен"
+                case .revoked: status = "Отозван"
+                case .archived: status = "В архиве"
+                }
+                var rows: [ExtremeRow] = []
+                rows.append(self.extremeCommand("number", .systemBlue, "Показать отпечаток", key.fingerprint, action: { [weak self] in
                     let detail = UIAlertController(
                         title: "HEX-отпечаток",
                         message: key.fingerprint,
@@ -890,17 +892,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     self?.presentEXTREMEController(detail)
                 }))
                 if key.status == .active {
-                    alert.addAction(UIAlertAction(title: "Проверить · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                    rows.append(self.extremeCommand("checkmark.shield", .systemTeal, "Проверить отпечаток", action: { [weak self] in
                         self?.verifyEXTREMEFingerprint(pairingID: UUID(uuidString: key.keyID))
                     }))
                 }
                 if key.canDecrypt {
-                    alert.addAction(UIAlertAction(title: "Экспортировать · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                    rows.append(self.extremeCommand("square.and.arrow.up", .systemIndigo, "Экспортировать", action: { [weak self] in
                         self?.exportEXTREMEKey(key.keyID)
                     }))
                 }
                 if key.status != .archived && key.status != .revoked {
-                    alert.addAction(UIAlertAction(title: "Архивировать · \(key.keyID.prefix(8))", style: .default, handler: { [weak self] _ in
+                    rows.append(self.extremeCommand("archivebox", .systemOrange, "Архивировать", action: { [weak self] in
                         guard let self, let client = self.extremeClient,
                               let identity = self.extremePairingIdentity() else { return }
                         do {
@@ -910,27 +912,37 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             self.presentEXTREMEError(error)
                         }
                     }))
-                    alert.addAction(UIAlertAction(title: "Отозвать · \(key.keyID.prefix(8))", style: .destructive, handler: { [weak self] _ in
-                        guard let self, let client = self.extremeClient,
-                              let identity = self.extremePairingIdentity() else { return }
-                        do {
-                            try client.revokeKey(key.keyID, accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID)
-                            self.presentEXTREMEKeyManager()
-                        } catch {
-                            self.presentEXTREMEError(error)
-                        }
+                    rows.append(self.extremeCommand("xmark.shield", .systemRed, "Отозвать ключ", action: { [weak self] in
+                        guard let self else { return }
+                        let peer = self.chatLocation.peerId
+                        let confirm = UIAlertController(title: "Отозвать ключ?", message: "Ключ \(key.keyID.prefix(8)) станет недоступен для новых сообщений.", preferredStyle: .alert)
+                        confirm.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                        confirm.addAction(UIAlertAction(title: "Отозвать", style: .destructive, handler: { [weak self] _ in
+                            guard let self, self.chatLocation.peerId == peer else { return }
+                            do {
+                                try client.revokeKey(key.keyID, accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID)
+                                self.presentEXTREMEKeyManager()
+                            } catch {
+                                self.presentEXTREMEError(error)
+                            }
+                        }))
+                        self.presentEXTREMEController(confirm)
                     }))
                 }
+                let date = DateFormatter.localizedString(from: key.createdAt, dateStyle: .medium, timeStyle: .short)
+                let usage = key.canEncrypt ? "Можно отправлять" : (key.canDecrypt ? "Только история" : "Недоступен")
+                groups.append(ExtremeGroup("\(key.keyID.prefix(8)) · \(status)", rows, note: "\(usage) · \(date)\nID \(key.keyID)"))
             }
-            alert.addAction(UIAlertAction(title: "Импортировать .extremekey…", style: .default, handler: { [weak self] _ in
+            var rows: [ExtremeRow] = []
+            rows.append(self.extremeCommand("square.and.arrow.down", .systemIndigo, "Импортировать .extremekey", action: { [weak self] in
                 self?.chooseEXTREMEBackupFile()
             }))
-            alert.addAction(UIAlertAction(title: "Создать ключ для ротации", style: .default, handler: { [weak self] _ in
+            rows.append(self.extremeCommand("plus.circle", .systemBlue, "Создать приглашение", action: { [weak self] in
                 // The old key remains active until the replacement is paired and verified.
                 self?.createEXTREMEInvitation()
             }))
             if keys.contains(where: { $0.status == .archived || $0.status == .revoked }) {
-                alert.addAction(UIAlertAction(title: "Очистить архив ключей…", style: .destructive, handler: { [weak self] _ in
+                rows.append(self.extremeCommand("trash", .systemRed, "Очистить архив ключей", action: { [weak self] in
                     guard let self else { return }
                     let confirmation = UIAlertController(
                         title: "Очистить архив ключей?",
@@ -951,8 +963,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     self.presentEXTREMEController(confirmation)
                 }))
             }
-            alert.addAction(UIAlertAction(title: "Готово", style: .cancel))
-            self.presentEXTREMEController(alert)
+            groups.append(ExtremeGroup(keys.isEmpty ? "В этом чате пока нет ключей" : "Управление", rows, note: "При создании приглашения прежний ключ остаётся активным до проверки нового."))
+            panel.groups = groups
+            self.presentEXTREMEController(panel.sheet(dark: self.chatPresentationInterfaceState.theme.overallDarkAppearance))
         } catch {
             self.presentEXTREMEError(error)
         }
@@ -1204,7 +1217,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             preferredStyle: .alert
         )
         alert.addTextField { field in
-            field.placeholder = "Pairing ID (UUID)"
+            field.placeholder = "ID сопряжения (UUID)"
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
@@ -1259,7 +1272,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private func completeEXTREMEInitiatorPairing() {
         let alert = UIAlertController(title: "EXTREME — завершить сопряжение", message: "Введите ID сопряжения и код ответа от собеседника.", preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Pairing ID (UUID)"
+            field.placeholder = "ID сопряжения (UUID)"
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
@@ -1332,11 +1345,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.extremeConversationPairingID = pairingID
             self.refreshEXTREMEVisibleMessages()
             let result = UIAlertController(
-                title: restoredStatus == nil ? "Verified chat opened" : "Key imported",
-                message: restoredStatus.map { "Key status: \($0.rawValue)" } ?? "The selected pairing is open. Only active verified keys can send messages.",
+                title: restoredStatus == nil ? "Проверенный чат открыт" : "Ключ импортирован",
+                message: restoredStatus.map { "Статус ключа: \($0.rawValue)" } ?? "Для отправки нужен активный проверенный ключ.",
                 preferredStyle: .alert
             )
-            result.addAction(UIAlertAction(title: "Done", style: .default, handler: { [weak self] _ in
+            result.addAction(UIAlertAction(title: "Готово", style: .default, handler: { [weak self] _ in
                 if restoredStatus != nil { self?.presentEXTREMEKeyManager() }
             }))
             self.presentEXTREMEController(result)
@@ -1377,24 +1390,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 guard let self, self.chatLocation.peerId == peer else { return }
                 do {
                     let choices = try result.get()
-                    let alert = UIAlertController(
-                        title: "Open verified chat",
-                        message: choices.isEmpty ? "No verified pairing found for this chat." : "Choose the pairing fingerprint for this chat.",
-                        preferredStyle: .actionSheet
-                    )
+                    let page = ExtremePanelController(style: .insetGrouped)
+                    page.title = "Проверенные пары"
+                    var rows: [ExtremeRow] = []
                     for choice in choices {
-                        let label = choice.canEncrypt ? "Verified" : "History only"
-                        alert.addAction(UIAlertAction(title: "\(label) · \(choice.fingerprint)", style: .default, handler: { [weak self] _ in
-                            guard let self, self.chatLocation.peerId == peer else { return }
-                            self.openEXTREMEConversation(pairingID: choice.pairingID)
-                        }))
+                        let label = choice.canEncrypt ? "Проверенная пара" : "Только история"
+                        rows.append(self.extremeCommand("checkmark.shield", .systemTeal, label, choice.fingerprint) { [weak self] in
+                            self?.openEXTREMEConversation(pairingID: choice.pairingID)
+                        })
                     }
-                    alert.addAction(UIAlertAction(title: "Enter pairing ID manually", style: .default, handler: { [weak self] _ in
-                        guard let self, self.chatLocation.peerId == peer else { return }
-                        self.openEXTREMEConversation()
-                    }))
-                    alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-                    self.presentEXTREMEController(alert)
+                    rows.append(self.extremeCommand("keyboard", .systemBlue, "Ввести ID вручную") { [weak self] in
+                        self?.openEXTREMEConversation()
+                    })
+                    page.groups = [ExtremeGroup(choices.isEmpty ? "Проверенных пар пока нет" : "Выберите отпечаток", rows)]
+                    self.presentEXTREMEController(page.sheet(dark: self.chatPresentationInterfaceState.theme.overallDarkAppearance))
                 } catch {
                     self.presentEXTREMEError(error)
                 }
@@ -1404,13 +1413,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     private func openEXTREMEConversation() {
         let peer = self.chatLocation.peerId
-        let alert = UIAlertController(title: "Open verified chat", message: "Enter the previously verified pairing ID.", preferredStyle: .alert)
+        let alert = UIAlertController(title: "Открыть проверенный чат", message: "Введите ID ранее проверенного сопряжения.", preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Pairing ID (UUID)"
+            field.placeholder = "ID сопряжения (UUID)"
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: "Open", style: .default, handler: { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: "Открыть", style: .default, handler: { [weak self, weak alert] _ in
             guard let self, self.chatLocation.peerId == peer else { return }
             guard let text = alert?.textFields?.first?.text, let id = UUID(uuidString: text) else {
                 self.presentEXTREMEError(EXTREMEClientError.invalidIdentity)
@@ -1418,7 +1427,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
             self.openEXTREMEConversation(pairingID: id)
         }))
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         self.presentEXTREMEController(alert)
     }
 
@@ -1426,7 +1435,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let alert = UIAlertController(title: "EXTREME — проверка отпечатка", message: "Введите полный отпечаток, который вы независимо сверили с собеседником.", preferredStyle: .alert)
         if pairingID == nil {
             alert.addTextField { field in
-                field.placeholder = "Pairing ID (UUID)"
+                field.placeholder = "ID сопряжения (UUID)"
                 field.autocapitalizationType = .none
                 field.autocorrectionType = .no
             }
@@ -2500,53 +2509,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             guard let self, self.canStartEXTREMEAction() else {
                 return
             }
-            let selectedAlgorithm = self.extremeClient?.encryptionAlgorithm
-            let algorithmTitle: String
-            switch selectedAlgorithm {
-            case .some(.aes256GCM):
-                algorithmTitle = "AES-256-GCM"
-            default:
-                algorithmTitle = "ChaCha20-Poly1305"
-            }
-            let alert = UIAlertController(
-                title: "EXTREME — \(self.extremeMessageModeTitle)\nАлгоритм: \(algorithmTitle)",
-                message: nil,
-                preferredStyle: .actionSheet
-            )
-            alert.addAction(UIAlertAction(title: "Тест на одном iPhone", style: .default, handler: { [weak self] _ in
-                self?.presentEXTREMELocalTest()
-            }))
-            alert.addAction(UIAlertAction(title: "N — Normal", style: .default, handler: { [weak self] _ in
-                self?.setEXTREMEMessageMode(.normal)
-            }))
-            alert.addAction(UIAlertAction(title: "CE — Custom Encoding", style: .default, handler: { [weak self] _ in
-                self?.setEXTREMEMessageMode(.customEncoding)
-            }))
-            alert.addAction(UIAlertAction(title: "E — Encrypted", style: .default, handler: { [weak self] _ in
-                self?.setEXTREMEMessageMode(.encryption)
-            }))
-            alert.addAction(UIAlertAction(title: "E+CE — Encrypted + Custom Encoding", style: .default, handler: { [weak self] _ in
-                self?.setEXTREMEMessageMode(.encryptionAndCustomEncoding)
-            }))
-            alert.addAction(UIAlertAction(title: "Алгоритм: ChaCha20-Poly1305", style: .default, handler: { [weak self] _ in
-                guard let client = self?.extremeClient else {
-                    self?.presentEXTREMEError(EXTREMEClientError.persistenceUnavailable)
-                    return
-                }
-                client.encryptionAlgorithm = .chaCha20Poly1305
-            }))
-            alert.addAction(UIAlertAction(title: "Алгоритм: AES-256-GCM", style: .default, handler: { [weak self] _ in
-                guard let client = self?.extremeClient else {
-                    self?.presentEXTREMEError(EXTREMEClientError.persistenceUnavailable)
-                    return
-                }
-                client.encryptionAlgorithm = .aes256GCM
-            }))
-            alert.addAction(UIAlertAction(title: "Сопряжение и проверка ключа…", style: .default, handler: { [weak self] _ in
-                self?.presentEXTREMEPairingMenu()
-            }))
-            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-            self.presentEXTREMEController(alert)
+            self.showExtremePanel()
         })
         self.textInputPanelNode?.mediaItemViewFactory = { items, existing in
             // In-place update: reuse the existing container (surviving photo/video cells keep their bound fetch,
