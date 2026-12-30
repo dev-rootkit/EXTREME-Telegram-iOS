@@ -18,7 +18,7 @@ extension ExtremeAttribute {
     }
 }
 
-struct ExtremeArtwork {
+struct ExtremeArtwork: Equatable {
     var model: ExtremeAttribute
     var pattern: ExtremeAttribute?
     var backdrop: ExtremeAttribute?
