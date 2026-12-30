@@ -17,6 +17,7 @@ import AvatarNode
 import PeerNameColorItem
 import BoostLevelIconComponent
 import PeerInfoData
+import PeerInfoCommon
 
 private let enabledPublicBioEntities: EnabledEntityTypes = [.allUrl, .mention, .hashtag]
 private let enabledPrivateBioEntities: EnabledEntityTypes = [.internalUrl, .mention, .hashtag]
@@ -180,7 +181,16 @@ func infoItems(
             ))
         }
         
-        if let phone = user.phone {
+        let local: ExtremeLocalProfile
+        if isMyProfile && user.id == context.account.peerId {
+            local = ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value())
+        } else {
+            local = ExtremeLocalProfile()
+        }
+        if local.visible {
+            items[currentPeerInfoSection]!.append(ExtremeShelfItem(profile: local))
+        }
+        if (!local.visible || local.numbers.isEmpty), let phone = user.phone {
             let formattedPhone = formatPhoneNumber(context: context, number: phone)
             let label: String
             if formattedPhone.hasPrefix("+888 ") {
@@ -196,7 +206,7 @@ func infoItems(
                 interaction.requestLayout(animated)
             }))
         }
-        if let mainUsername = user.addressName {
+        if (!local.visible || local.handles.isEmpty), let mainUsername = user.addressName {
             var additionalUsernames: String?
             let usernames = user.usernames.filter { $0.isActive && $0.username != mainUsername }
             if !usernames.isEmpty {

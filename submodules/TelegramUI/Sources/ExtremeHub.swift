@@ -1,3 +1,4 @@
+import PeerInfoCommon
 import UIKit
 import UserNotifications
 
@@ -18,21 +19,27 @@ enum ExtremeHub {
     private typealias Group = ExtremePanelController.Group
     static let accent = UIColor(red: 0.79, green: 0.56, blue: 1, alpha: 1)
 
-    static func make(openSaved: @escaping () -> Void, openSettings: @escaping () -> Void) -> UINavigationController {
+    static func make(account: Int64, openSaved: @escaping () -> Void, openSettings: @escaping () -> Void) -> UINavigationController {
         let page = ExtremePanelController(style: .insetGrouped)
         page.branded = true
         page.title = "EXTREME"
-        let general = Row("gearshape.fill", accent, "General", "Тесты и отправка себе") { panel in
-            let tests = ExtremePanelController(style: .insetGrouped)
-            tests.title = "Проверка EXTREME"
-            let local = Row("iphone", accent, "Локальный тест", "Два участника без сети") { current in
-                current.navigationController?.pushViewController(ExtremeTestController(), animated: true)
-            }
-            let saved = Row("paperplane.fill", accent, "Открыть Избранное", "Затем нажмите замок → Тест в Избранном") { current in
-                current.finish(openSaved)
-            }
-            tests.groups = [Group("На одном iPhone", [local, saved], note: "В обычном Telegram виден шифротекст. Для чтения тестового сообщения нужен ключ этого iPhone.")]
-            panel.navigationController?.pushViewController(tests, animated: true)
+        let tests = Row("waveform.path.ecg", .systemTeal, "Test Mode", "Проверка E и E+CE на одном iPhone") { panel in
+            let child = ExtremePanelController(style: .insetGrouped)
+            child.title = "Test Mode"
+            configureTests(child, account: account, openSaved: openSaved)
+            panel.navigationController?.pushViewController(child, animated: true)
+        }
+        let profile = Row("person.crop.circle.fill", accent, "Мой профиль", "Подарки, юзернеймы и номера") { panel in
+            let child = ExtremePanelController(style: .insetGrouped)
+            child.title = "Мой профиль"
+            configureProfile(child, account: account)
+            panel.navigationController?.pushViewController(child, animated: true)
+        }
+        let wallpaper = Row("sparkles", .systemCyan, "Фон чатов", "Анимированные градиенты") { panel in
+            let child = ExtremePanelController(style: .insetGrouped)
+            child.title = "Фон чатов"
+            configureBackground(child, account: account)
+            panel.navigationController?.pushViewController(child, animated: true)
         }
         let keys = Row("key.fill", accent, "Keys", "Управление ключами чата") { panel in
             explain(panel, "Ключи чата", "Откройте личный чат → замок → Менеджер ключей. Там можно сверить отпечаток, экспортировать или отозвать ключ.")
@@ -65,10 +72,155 @@ enum ExtremeHub {
             configureClipboard(child)
             panel.navigationController?.pushViewController(child, animated: true)
         }
-        page.groups = [Group("", [general, keys]), Group("", [pair, security]), Group("", [backup, notice, clipboard], note: "EXTREME   ·   Secure. Private. Yours.")]
+        page.groups = [Group("", [tests, profile, wallpaper]), Group("", [keys, pair, security]), Group("", [backup, notice, clipboard], note: "EXTREME   ·   Secure. Private. Yours.")]
         let nav = page.sheet(dark: true)
         nav.view.tintColor = accent
         return nav
+    }
+
+    private static func configureTests(_ page: ExtremePanelController, account: Int64, openSaved: @escaping () -> Void) {
+        let options: [(ExtremeTestMode.Scope, String, String, String)] = [
+            (.disabled, "lock.shield.fill", "Выключен", "Для E и E+CE нужна проверенная пара"),
+            (.saved, "bookmark.fill", "Только Избранное", "Отправляйте себе без сопряжения"),
+            (.personal, "person.2.fill", "Избранное и личные чаты", "Без пары собеседник увидит только шифротекст")
+        ]
+        let active = ExtremeTestMode.scope(account)
+        let rows = options.map { option in
+            Row(option.1, .systemTeal, option.2, option.3, selected: active == option.0) { panel in
+                guard option.0 != ExtremeTestMode.scope(account) else { return }
+                ExtremeTestMode.select(option.0, account: account)
+                configureTests(panel, account: account, openSaved: openSaved)
+            }
+        }
+        let saved = Row("paperplane.fill", accent, "Открыть Избранное", "Нажмите замок → E или E+CE → введите фразу") { current in
+            current.finish(openSaved)
+        }
+        let local = Row("iphone", accent, "Тест пары без сети", "Приглашение, отпечатки, CE, E и E+CE в обе стороны") { current in
+            current.navigationController?.pushViewController(ExtremeTestController(), animated: true)
+        }
+        page.groups = [
+            Group("Отправка без проверенной пары", rows, note: "Действует до перезапуска приложения. Тестовые сообщения сможет прочитать только этот iPhone. В открытой проверенной паре используется обычный ключ чата."),
+            Group("Проверить", [saved, local], note: "В обычном Telegram тест начинается с EXTREME1:TEST1:. После доставки режим снова станет N. Для следующего теста выберите замок ещё раз.")
+        ]
+    }
+
+    private static func configureBackground(_ page: ExtremePanelController, account: Int64) {
+        let current = ExtremeChatBackdrop.style(account)
+        let rows = ExtremeChatBackdrop.Style.allCases.map { style in
+            Row("circle.fill", style.colors.first ?? .secondaryLabel, style.title, selected: current == style) { panel in
+                ExtremeChatBackdrop.select(style, account: account)
+                configureBackground(panel, account: account)
+            }
+        }
+        page.groups = [Group("Поверх обоев Telegram", rows, note: "Цвета плавно перемещаются в чатах этого аккаунта. При энергосбережении или уменьшении движения фон остаётся статичным.")]
+    }
+
+    private enum Field {
+        case handles, numbers, edition
+    }
+
+    private static func configureProfile(_ page: ExtremePanelController, account: Int64) {
+        let profile = ExtremeLocalProfile.load(account)
+        let enabled = Row("eye.fill", accent, "Локальная витрина", profile.enabled ? "Включена" : "Выключена", selected: profile.enabled) { panel in
+            var value = ExtremeLocalProfile.load(account)
+            value.enabled.toggle()
+            value.save(account)
+            configureProfile(panel, account: account)
+        }
+        let handles = Row("at", accent, "Юзернеймы", profile.handles.isEmpty ? "Как в Telegram" : profile.handles.joined(separator: ", ")) { panel in
+            edit(.handles, page: panel, account: account)
+        }
+        let numbers = Row("phone.fill", accent, "Номера", profile.numbers.isEmpty ? "Как в Telegram" : profile.numbers.joined(separator: ", ")) { panel in
+            edit(.numbers, page: panel, account: account)
+        }
+        let edition = Row("number", accent, "Номер коллекции", "#\(profile.edition)") { panel in
+            edit(.edition, page: panel, account: account)
+        }
+        let gifts = ExtremeLocalProfile.Gift.allCases.map { gift in
+            Row(gift.symbol, gift.color, gift.name, selected: profile.gifts.contains(gift)) { panel in
+                var value = ExtremeLocalProfile.load(account)
+                if value.gifts.contains(gift) {
+                    value.gifts.removeAll { $0 == gift }
+                } else {
+                    value.gifts.append(gift)
+                    value.enabled = true
+                }
+                value.save(account)
+                configureProfile(panel, account: account)
+            }
+        }
+        let reset = Row("arrow.counterclockwise", .systemRed, "Сбросить витрину") { panel in
+            let alert = UIAlertController(title: "Удалить локальное оформление?", message: "Данные аккаунта Telegram останутся без изменений.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Сбросить", style: .destructive, handler: { [weak panel] _ in
+                ExtremeLocalProfile().save(account)
+                if let panel { configureProfile(panel, account: account) }
+            }))
+            panel.present(alert, animated: true)
+        }
+        page.groups = [
+            Group("Только на этом устройстве", [enabled, handles, numbers], note: "Откройте Настройки → Мой профиль. Это оформление видите только вы. Редактор Telegram показывает настоящие данные."),
+            Group("Коллекционные подарки · \(profile.gifts.count) из 6", [edition] + gifts, note: "Декоративные карточки в порядке выбора. Они не дают прав на NFT, имя или номер."),
+            Group("", [reset])
+        ]
+    }
+
+    private static func edit(_ field: Field, page: ExtremePanelController, account: Int64) {
+        let profile = ExtremeLocalProfile.load(account)
+        let title: String
+        let help: String
+        let initial: String
+        switch field {
+        case .handles:
+            title = "Юзернеймы"
+            help = "До трёх имён через запятую. Латиница, цифры и _. Очистите поле для сброса."
+            initial = profile.handles.joined(separator: ", ")
+        case .numbers:
+            title = "Номера"
+            help = "До трёх номеров через запятую, от 3 до 15 цифр в каждом. Очистите поле для сброса."
+            initial = profile.numbers.joined(separator: ", ")
+        case .edition:
+            title = "Номер коллекции"
+            help = "От 1 до 999999. Применяется ко всем карточкам."
+            initial = String(profile.edition)
+        }
+        let alert = UIAlertController(title: title, message: help, preferredStyle: .alert)
+        alert.addTextField { input in
+            input.text = initial
+            input.autocorrectionType = .no
+            input.autocapitalizationType = .none
+            input.keyboardType = field == .edition ? .numberPad : .asciiCapable
+            input.clearButtonMode = .whileEditing
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default, handler: { [weak page, weak alert] _ in
+            guard let page, let input = alert?.textFields?.first?.text else { return }
+            var value = ExtremeLocalProfile.load(account)
+            switch field {
+            case .handles, .numbers:
+                guard let entries = ExtremeLocalProfile.parse(input, phones: field == .numbers) else {
+                    showInputError(page, help: help)
+                    return
+                }
+                if field == .numbers { value.numbers = entries } else { value.handles = entries }
+                if !entries.isEmpty { value.enabled = true }
+            case .edition:
+                guard let id = Int(input), (1...999999).contains(id) else {
+                    showInputError(page, help: help)
+                    return
+                }
+                value.edition = id
+            }
+            value.save(account)
+            configureProfile(page, account: account)
+        }))
+        page.present(alert, animated: true)
+    }
+
+    private static func showInputError(_ page: ExtremePanelController, help: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak page] in
+            if let page { explain(page, "Проверьте ввод", help) }
+        }
     }
 
     private static func configureClipboard(_ panel: ExtremePanelController) {

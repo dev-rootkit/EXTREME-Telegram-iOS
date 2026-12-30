@@ -612,6 +612,7 @@ final class ProfileScreenComponent: Component {
         }
         private let buttonsView: ProfileActionButtonsView
         private let infoCardView: ProfileInfoCardView
+        private lazy var extremeShelf = ExtremeShelfContent()
         /// The cards after the info card (slice 4a): the actions, a bot's sections, the comments under them.
         private let sectionStackView = ProfileSectionStackView()
         /// A bot's custom rows' contents (switches, providers, the affiliate program), kept across layouts by row id.
@@ -1360,7 +1361,13 @@ final class ProfileScreenComponent: Component {
                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
                 let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
-                let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
+                var displayRows = infoRows.map(\.row)
+                if snapshot.isMyProfile, component.data?.peer?.id == component.context.account.peerId {
+                    displayRows = self.extremeShelf.decorate(displayRows, account: component.context.account.peerId.id._internalGetInt64Value())
+                    let visibleIDs = Set(displayRows.map(\.id))
+                    infoInteractions = infoInteractions.filter { visibleIDs.contains($0.key) }
+                }
+                let infoRowHeights = self.infoCardView.measure(rows: displayRows, width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }
                 // The cards after the info card, as the stack draws them; their rows keep the info card's and the actions'
                 // interactions.

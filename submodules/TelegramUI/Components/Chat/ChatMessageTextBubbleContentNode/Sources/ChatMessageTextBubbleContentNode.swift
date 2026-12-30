@@ -462,7 +462,14 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     extremeHeader = nil
                     extremeFailed = false
                 case let .decrypted(text):
-                    extremeHeader = EXTREMEClient.isCustomEncodedText(item.message.text) ? "CE · Кодирование без шифрования" : "🔒  Защищённое сообщение"
+                    if item.message.text.hasPrefix(EXTREMEDeviceTest.prefix) {
+                        let combined = item.message.text.hasPrefix(EXTREMEDeviceTest.prefix + "E+CE:")
+                        extremeHeader = combined ? "🧪  E+CE · Только этот iPhone" : "🧪  E · Только этот iPhone"
+                    } else if item.message.text.hasPrefix(EXTREMESavedTest.prefix) {
+                        extremeHeader = "🧪  Тест · Избранное"
+                    } else {
+                        extremeHeader = EXTREMEClient.isCustomEncodedText(item.message.text) ? "CE · Кодирование без шифрования" : "🔒  Защищённое сообщение"
+                    }
                     extremeFailed = false
                     rawText = (extremeHeader ?? "") + "\n" + text
                     messageEntities = []

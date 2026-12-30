@@ -283,7 +283,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         tabBarController.onTripleTap = { [weak self] in
             guard let self, self.isViewLoaded, let presenter = self.view.window?.rootViewController,
                   presenter.presentedViewController == nil else { return }
-            let panel = ExtremeHub.make(openSaved: { [weak self] in
+            let panel = ExtremeHub.make(account: self.context.account.peerId.id._internalGetInt64Value(), openSaved: { [weak self] in
                 self?.openExtremeSavedMessages()
             }, openSettings: { [weak self] in
                 self?.openSettings(edit: false)

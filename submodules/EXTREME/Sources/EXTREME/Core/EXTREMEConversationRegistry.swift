@@ -67,8 +67,8 @@ public final class EXTREMEConversationRegistry {
         self.lock.unlock()
     }
 
-    /// Resolves plain or protected text. An EXTREME envelope without a registered,
-    /// verified session (or with any decryption error) is marked unavailable.
+    /// Peer envelopes require a registered verified session. Device tests are
+    /// resolved separately, without reading or registering peer sessions.
     public func resolve(
         _ text: String,
         accountID: Int64,
@@ -89,6 +89,11 @@ public final class EXTREMEConversationRegistry {
             } catch {
                 return .unavailable
             }
+        }
+        if text.hasPrefix(EXTREMEDeviceTest.prefix) {
+            guard peerNamespace == .user,
+                  let value = EXTREMEDeviceTest.read(text, accountID: accountID, peerID: peerID) else { return .unavailable }
+            return .decrypted(value)
         }
         if text.hasPrefix(EXTREMESavedTest.prefix) {
             guard peerNamespace == .user, accountID == peerID,

@@ -535,15 +535,47 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         return false
     }
 
-    private func setEXTREMEMessageMode(_ mode: EXTREMEMessageMode) {
-        guard self.extremeMessageMode != mode, self.canStartEXTREMEAction() else {
+    private var extremeTestTicket: ExtremeTestMode.Ticket?
+
+    private var availableTestTicket: ExtremeTestMode.Ticket? {
+        guard self.extremeConversation == nil, self.extremeConversationPairingID == nil,
+              case let .peer(peer) = self.chatLocation, peer.namespace == Namespaces.Peer.CloudUser,
+              self.chatLocation.threadId == nil, case nil = self.chatPresentationInterfaceState.subject,
+              self.chatPresentationInterfaceState.sendPaidMessageStars == nil else { return nil }
+        let account = self.context.account.peerId
+        if peer != account {
+            guard let user = self.chatPresentationInterfaceState.renderedPeer?.peer as? TelegramUser,
+                  user.id == peer, user.botInfo == nil else { return nil }
+        }
+        return ExtremeTestMode.ticket(account: account.id._internalGetInt64Value(), peer: peer.id._internalGetInt64Value())
+    }
+
+    private func setEXTREMEMessageMode(_ mode: EXTREMEMessageMode, test: ExtremeTestMode.Ticket? = nil) {
+        guard self.extremeMessageMode != mode || self.extremeTestTicket != test,
+              self.canStartEXTREMEAction() else {
             return
         }
         if mode == .encryption || mode == .encryptionAndCustomEncoding {
-            guard self.extremeConversation != nil else {
+            if let test {
+                guard self.availableTestTicket == test else {
+                    self.presentEXTREMENotice("Условия теста изменились. Выберите режим заново.")
+                    return
+                }
+            } else if self.extremeConversation == nil {
+                if let ticket = self.availableTestTicket {
+                    let label = mode == .encryption ? "E" : "E+CE"
+                    let target = ticket.peer == ticket.account ? "Сообщение попадёт в Избранное." : "Собеседник получит шифротекст и не сможет его прочитать."
+                    let alert = UIAlertController(title: "Test Mode · " + label, message: target + " Ключ останется на этом iPhone. Введите тестовую фразу после выбора режима.", preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                    alert.addAction(UIAlertAction(title: "Выбрать тестовый режим", style: .default, handler: { [weak self] _ in
+                        self?.setEXTREMEMessageMode(mode, test: ticket)
+                    }))
+                    self.presentEXTREMEController(alert)
+                    return
+                }
                 let alert = UIAlertController(
                     title: "EXTREME",
-                    message: "Сначала выполните сопряжение, сверьте полный отпечаток и откройте проверенный чат.",
+                    message: "Сверьте отпечаток и откройте проверенный чат. Для теста на одном iPhone трижды нажмите Chats → Test Mode.",
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: "Понятно", style: .default))
@@ -554,6 +586,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let enteringProtectedMode = self.extremeMessageMode == .normal && mode != .normal
         self.extremeDraftRevision &+= 1
         self.extremeMessageMode = mode
+        self.extremeTestTicket = test
         if enteringProtectedMode && !self.chatPresentationInterfaceState.interfaceState.composeInputState.content.isEmpty {
             // Replace any earlier Telegram draft for this composer with the
             // redacted state. This cannot recall previously synced text.
@@ -568,10 +601,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.textInputPanelNode?.customSecondaryLeftActionTitle = "CE"
         case .encryption:
             self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.fill"
-            self.textInputPanelNode?.customSecondaryLeftActionTitle = "E"
+            self.textInputPanelNode?.customSecondaryLeftActionTitle = test == nil ? "E" : "T·E"
         case .encryptionAndCustomEncoding:
             self.textInputPanelNode?.customSecondaryLeftActionIconName = "system:lock.shield.fill"
-            self.textInputPanelNode?.customSecondaryLeftActionTitle = "E+CE"
+            self.textInputPanelNode?.customSecondaryLeftActionTitle = test == nil ? "E+CE" : "T+CE"
         }
         self.requestLayout(.immediate)
     }
@@ -686,11 +719,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
               localGroupingKey == nil,
               bubbleUpEmojiOrStickersets.isEmpty,
               let client = self.extremeClient else {
-            self.presentEXTREMEError(EXTREMEClientError.operationUnavailable)
+            self.presentEXTREMENotice("Отправьте один простой текст без ответа, форматирования, вложений, темы и выбора другого отправителя. Сообщение не отправлено.")
             return false
         }
 
-        if self.extremeMessageMode == .encryption || self.extremeMessageMode == .encryptionAndCustomEncoding {
+        if let ticket = self.extremeTestTicket {
+            guard self.availableTestTicket == ticket,
+                  self.extremeMessageMode == .encryption || self.extremeMessageMode == .encryptionAndCustomEncoding else {
+                self.presentEXTREMENotice("Тест выключен или чат изменился. Сообщение не отправлено. Выберите режим заново.")
+                return false
+            }
+        } else if self.extremeMessageMode == .encryption || self.extremeMessageMode == .encryptionAndCustomEncoding {
             guard let identity = self.extremePairingIdentity(),
                   self.extremeConversation?.matches(
                     accountID: identity.accountID, peerNamespace: identity.peerNamespace, peerID: identity.peerID
@@ -713,7 +752,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
 
         do {
-            let protectedText = try client.prepareOutgoingText(text, mode: outgoingMode, in: self.extremeConversation)
+            let protectedText: String
+            if let ticket = self.extremeTestTicket {
+                guard text.utf8.count <= 1024 else {
+                    self.presentEXTREMENotice("Сократите тестовую фразу до 1024 байт. Сообщение не отправлено.")
+                    return false
+                }
+                let testMode: EXTREMEProtectedMode = self.extremeMessageMode == .encryption ? .encrypted : .encryptedAndCustomEncoded
+                protectedText = try EXTREMEDeviceTest.seal(text, accountID: ticket.account, peerID: ticket.peer, mode: testMode, algorithm: client.encryptionAlgorithm)
+            } else {
+                protectedText = try client.prepareOutgoingText(text, mode: outgoingMode, in: self.extremeConversation)
+            }
             messages[0] = .message(
                 text: protectedText,
                 attributes: [],
@@ -728,7 +777,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             )
             return true
         } catch {
-            self.presentEXTREMEError(error)
+            if self.extremeTestTicket != nil {
+                self.presentEXTREMENotice("Не удалось обработать тестовую фразу. Проверьте доступ к ключу и попробуйте простой текст без эмодзи. Сообщение не отправлено.")
+            } else {
+                self.presentEXTREMEError(error)
+            }
             return false
         }
     }
@@ -829,11 +882,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let keys = self.extremeCommand("key.fill", .systemOrange, "Менеджер ключей") { [weak self] in
             self?.presentEXTREMEKeyManager()
         }
+        let testing = self.availableTestTicket != nil
         let modes: [ExtremeRow] = [
             mode(.normal, "N · Обычный", "Отправка через Telegram", "lock.open", .secondaryLabel),
             mode(.customEncoding, "CE · Кодирование", "Без шифрования", "textformat", .systemPurple),
-            mode(.encryption, "E · Шифрование", "Только для проверенной пары", "lock.fill", .systemTeal),
-            mode(.encryptionAndCustomEncoding, "E+CE · Оба режима", "Кодирование и шифрование", "lock.shield.fill", .systemIndigo)
+            mode(.encryption, "E · Шифрование", testing ? "Test Mode · Ключ этого iPhone" : "Только для проверенной пары", "lock.fill", .systemTeal),
+            mode(.encryptionAndCustomEncoding, "E+CE · Оба режима", testing ? "Test Mode · Кодирование и шифрование" : "Кодирование и шифрование", "lock.shield.fill", .systemIndigo)
         ]
         var diagnostics = [test]
         if case let .peer(id) = self.chatLocation, id == self.context.account.peerId, case nil = self.chatPresentationInterfaceState.subject {
@@ -843,7 +897,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         panel.groups = [
             ExtremeGroup("Диагностика", diagnostics),
-            ExtremeGroup("Режим сообщения", modes, note: "Для E и E+CE сначала сверьте отпечатки с собеседником."),
+            ExtremeGroup("Режим сообщения", modes, note: testing ? "Test Mode · До 1024 байт. Только этот iPhone прочитает сообщение. После доставки включится N." : "Для E и E+CE сначала сверьте отпечатки с собеседником."),
             ExtremeGroup("Этот чат", [pairing, keys]),
             ExtremeGroup("Алгоритм", [algorithm(.chaCha20Poly1305), algorithm(.aes256GCM)], note: "Применяется к новым зашифрованным сообщениям во всех чатах.")
         ]
@@ -2710,6 +2764,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     override func didLoad() {
         super.didLoad()
         
+        if self.ownsBackgroundNode {
+            let wallpaper: UIView = self.backgroundNode.view
+            let tint = ExtremeChatBackdrop(account: self.context.account.peerId.id._internalGetInt64Value(), frame: wallpaper.bounds)
+            wallpaper.addSubview(tint)
+        }
+
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false
         recognizer.delaysTouchesBegan = false

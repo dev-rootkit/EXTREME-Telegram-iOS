@@ -14,8 +14,14 @@ xcrun --sdk iphoneos --show-sdk-version
 
 echo "--- Check launch sources and standalone storage selection"
 ui=submodules/TelegramUI/Sources
+profiles=submodules/TelegramUI/Components/PeerInfo
+common="$profiles/PeerInfoCommon/Sources"
 xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" \
   "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift" "$ui/TelegramRootController.swift" \
+  "$ui/ExtremeChatBackdrop.swift" "$ui/ExtremeTestMode.swift" \
+  "$profiles/PeerInfoScreen/Sources/PeerInfoProfileItems.swift" \
+  "$profiles/PeerInfoScreen/Sources/ListItems/ExtremeShelfItem.swift" \
+  "$profiles/ProfileScreen/Sources/ExtremeShelfContent.swift" "$profiles/ProfileScreen/Sources/ProfileScreenComponent.swift" \
   submodules/TabBarUI/Sources/TabBarController.swift submodules/TabBarUI/Sources/TabBarContollerNode.swift \
   submodules/TelegramUI/Components/TabBarComponent/Sources/TabBarComponent.swift \
   submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift \
@@ -26,6 +32,9 @@ xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" 
 storage_test=$(mktemp -d)
 xcrun swiftc "$ui/ExtremeAppStorage.swift" .buildkite/CheckAppStorage.swift -o "$storage_test/check"
 "$storage_test/check"
+xcrun swiftc -swift-version 5 "$ui/ExtremeTestMode.swift" "$common/ExtremeLocalProfile.swift" \
+  .buildkite/CheckExtremePreferences.swift -o "$storage_test/preferences"
+"$storage_test/preferences"
 
 echo "--- Type-check the standalone EXTREME panel with the iPhone SDK"
 ios_sdk=$(xcrun --sdk iphoneos --show-sdk-path)
@@ -34,7 +43,11 @@ xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-v
   -emit-module -module-name EXTREME -emit-module-path "$storage_test/EXTREME.swiftmodule" \
   @"$storage_test/sources"
 xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-version 5 \
-  -typecheck -I "$storage_test" "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift"
+  -warnings-as-errors -emit-module -module-name PeerInfoCommon -emit-module-path "$storage_test/PeerInfoCommon.swiftmodule" \
+  "$common/ExtremeLocalProfile.swift" "$common/ExtremeProfileShelf.swift"
+xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-version 5 \
+  -warnings-as-errors -typecheck -I "$storage_test" "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift" \
+  "$ui/ExtremeTestMode.swift" "$ui/ExtremeChatBackdrop.swift"
 
 echo "--- Verify Metal with a Telegram shader"
 if ! xcrun metal --version; then

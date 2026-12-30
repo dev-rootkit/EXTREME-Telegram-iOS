@@ -30,6 +30,29 @@ final class EXTREMELocalTestTests: XCTestCase {
         XCTAssertThrowsError(try EXTREMESavedTest.seal("   ", accountID: 12345))
     }
 
+    func testDeviceOnlyEnvelopes() throws {
+        let registry = EXTREMEConversationRegistry.shared
+        let phrase = "Привет! Test 123"
+        for algorithm in EXTREMEEncryptionAlgorithm.allCases {
+            for mode in [EXTREMEProtectedMode.encrypted, .encryptedAndCustomEncoded] {
+                for peer in [Int64(12345), 23456] {
+                    let wire = try EXTREMEDeviceTest.seal(phrase, accountID: 12345, peerID: peer, mode: mode, algorithm: algorithm)
+                    XCTAssertTrue(EXTREMEClient.isProtectedText(wire))
+                    XCTAssertFalse(wire.contains(phrase))
+                    XCTAssertEqual(registry.resolve(wire, accountID: 12345, peerNamespace: .user, peerID: peer), .decrypted(phrase))
+                    XCTAssertEqual(registry.resolve(wire, accountID: 12345, peerNamespace: .user, peerID: 67890), .unavailable)
+                    XCTAssertEqual(registry.resolve(wire, accountID: 12345, peerNamespace: .channel, peerID: peer), .unavailable)
+                    XCTAssertEqual(registry.resolve(wire, accountID: 99999, peerNamespace: .user, peerID: peer), .unavailable)
+                    let invalid = String(wire.dropLast()) + "!"
+                    XCTAssertEqual(registry.resolve(invalid, accountID: 12345, peerNamespace: .user, peerID: peer), .unavailable)
+                }
+            }
+        }
+        for value in ["  ", String(repeating: "я", count: 513)] {
+            XCTAssertThrowsError(try EXTREMEDeviceTest.seal(value, accountID: 12345, peerID: 12345, mode: .encrypted, algorithm: .aes256GCM))
+        }
+    }
+
     func testInvalidInput() {
         XCTAssertThrowsError(try EXTREMELocalTest.run(text: "   "))
         XCTAssertThrowsError(try EXTREMELocalTest.run(text: String(repeating: "я", count: 49)))
