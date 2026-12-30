@@ -8,6 +8,7 @@ import AccountContext
 import ComponentFlow
 import CoreList
 import ProfileModel
+import PeerInfoCommon
 import ProfileMotion
 
 /// The header's per-frame pass (slice 2a, plan 3) and what it drives: the pattern, the gifts on orbits, the content
@@ -191,6 +192,12 @@ extension ProfilePageCore {
             orbits = ProfileGiftOrbitsView(context: context, motion: self.motion)
             orbits.isPageVisible = self.giftOrbitsVisible
             orbits.onTap = { [weak self] slug in
+                if slug.hasPrefix("extreme:") {
+                    if let self, let context = self.context, let source = self.giftOrbits?.frontContainer {
+                        ExtremeLocalProfile.showPin(slug, context: context, from: source)
+                    }
+                    return
+                }
                 self?.controller?.pageCoreRoute(.openUniqueGift(slug: slug), source: .none)
             }
             // The formation dances to this peer's music, as much as the groove (none under Reduce Motion: spec §7).

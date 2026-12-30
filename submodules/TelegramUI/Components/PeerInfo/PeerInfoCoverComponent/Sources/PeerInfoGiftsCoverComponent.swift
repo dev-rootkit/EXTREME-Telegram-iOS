@@ -19,6 +19,23 @@ import TelegramStringFormatting
 public final class PeerInfoGiftsCoverComponent: Component {
     public let context: AccountContext
     public let peerId: EnginePeer.Id
+    // A render-only icon carries no server-side gift reference unless it came from the real gifts context.
+    public struct Icon: Equatable {
+        public let id: String
+        let title: String
+        let number: Int32
+        let attributes: [StarGift.UniqueGift.Attribute]
+        fileprivate var original: ProfileGiftsContext.State.StarGift?
+
+        public init(id: String, title: String, number: Int32, attributes: [StarGift.UniqueGift.Attribute]) {
+            self.id = id
+            self.title = title
+            self.number = number
+            self.attributes = attributes
+        }
+    }
+    private let decorations: [Icon]
+    private let openDecoration: ((String) -> Void)?
     public let giftsContext: ProfileGiftsContext
     public let hasBackground: Bool
     public let avatarCenter: CGPoint
@@ -40,6 +57,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
         context: AccountContext,
         peerId: EnginePeer.Id,
         giftsContext: ProfileGiftsContext,
+        decorations: [Icon] = [],
+        openDecoration: ((String) -> Void)? = nil,
         hasBackground: Bool,
         avatarCenter: CGPoint,
         avatarSize: CGSize,
@@ -57,6 +76,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
         self.context = context
         self.peerId = peerId
         self.giftsContext = giftsContext
+        self.decorations = decorations
+        self.openDecoration = openDecoration
         self.hasBackground = hasBackground
         self.avatarCenter = avatarCenter
         self.avatarSize = avatarSize
@@ -73,6 +94,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
     }
     
     public static func ==(lhs: PeerInfoGiftsCoverComponent, rhs: PeerInfoGiftsCoverComponent) -> Bool {
+        if lhs.decorations != rhs.decorations { return false }
         if lhs.context !== rhs.context {
             return false
         }
@@ -125,7 +147,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 
         private var giftsDisposable: Disposable?
         private var gifts: [ProfileGiftsContext.State.StarGift] = []
-        private var appliedGiftIds: [Int64] = []
+        private var appliedGiftIds: [String] = []
         
         private var iconLayers: [AnyHashable: GiftIconLayer] = [:]
         private var iconPositions: [PositionGenerator.Position] = []
@@ -176,7 +198,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
             let location = gestureRecognizer.location(in: self)
             for (_, iconLayer) in self.iconLayers {
                 if iconLayer.frame.contains(location) {
-                    component.action(iconLayer.gift)
+                    if let original = iconLayer.gift.original { component.action(original) }
+                    else { component.openDecoration?(iconLayer.gift.id) }
                     break
                 }
             }
@@ -195,7 +218,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 var elements: [(frame: CGRect, element: GiftAccessibilityElement)] = []
                 var validIds = Set<AnyHashable>()
                 for (id, iconLayer) in self.iconLayers {
-                    guard case let .unique(gift) = iconLayer.gift.gift, iconLayer.opacity > 0.01, self.bounds.intersects(iconLayer.frame) else {
+                    let gift = iconLayer.gift
+                    guard iconLayer.opacity > 0.01, self.bounds.intersects(iconLayer.frame) else {
                         continue
                     }
                     validIds.insert(id)
@@ -214,7 +238,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
                         guard let self, let component = self.component else {
                             return false
                         }
-                        component.action(starGift)
+                        if let original = starGift.original { component.action(original) }
+                        else { component.openDecoration?(starGift.id) }
                         return true
                     }
                     elements.append((iconLayer.frame, element))
@@ -292,13 +317,14 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     
             let iconSize = CGSize(width: 32.0, height: 32.0)
             
-            let giftIds = self.gifts.map { gift in
-                if case let .unique(gift) = gift.gift {
-                    return gift.id
-                } else {
-                    return 0
-                }
+            let serverIcons: [Icon] = self.gifts.prefix(12).compactMap { item in
+                guard case let .unique(gift) = item.gift else { return nil }
+                var icon = Icon(id: gift.slug, title: gift.title, number: gift.number, attributes: gift.attributes)
+                icon.original = item
+                return icon
             }
+            let visible = (component.decorations + serverIcons).prefix(12)
+            let giftIds = visible.map(\.id)
             
             if !giftIds.isEmpty && (self.iconPositions.isEmpty || previousCurrentSize?.width != availableSize.width || (previousComponent != nil && (previousComponent?.sideInsets.stripLeft != component.sideInsets.stripLeft || previousComponent?.sideInsets.stripRight != component.sideInsets.stripRight)) || (previousComponent != nil && previousComponent?.hasBackground != component.hasBackground) || self.appliedGiftIds != giftIds) {
                 var avatarCenter = component.avatarCenter
@@ -364,16 +390,11 @@ public final class PeerInfoGiftsCoverComponent: Component {
                                                                           
             var validIds = Set<AnyHashable>()
             var index = 0
-            for gift in self.gifts.prefix(12) {
+            for gift in visible {
                 guard index < self.iconPositions.count else {
                     break
                 }
-                let id: AnyHashable
-                if case let .unique(uniqueGift) = gift.gift {
-                    id = uniqueGift.slug
-                } else {
-                    id = index
-                }
+                let id: AnyHashable = gift.id
                 validIds.insert(id)
                 
                 var iconTransition = transition
@@ -527,7 +548,7 @@ private final class StarsEffectLayer: SimpleLayer {
 
 private class GiftIconLayer: SimpleLayer {
     private let context: AccountContext
-    let gift: ProfileGiftsContext.State.StarGift
+    let gift: PeerInfoGiftsCoverComponent.Icon
     private let size: CGSize
     var glowing: Bool {
         didSet {
@@ -565,19 +586,14 @@ private class GiftIconLayer: SimpleLayer {
         
         var file: TelegramMediaFile?
         var color: UIColor = .white
-        switch gift.gift {
-        case let .generic(gift):
-            file = gift.file
-        case let .unique(gift):
-            for attribute in gift.attributes {
-                if case let .model(_, fileValue, _, _) = attribute {
-                    file = fileValue
-                } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
-                    color = UIColor(rgb: UInt32(bitPattern: innerColor))
-                }
+        for attribute in gift.attributes {
+            if case let .model(_, fileValue, _, _) = attribute {
+                file = fileValue
+            } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
+                color = UIColor(rgb: UInt32(bitPattern: innerColor))
             }
         }
-        
+
         let emoji = ChatTextInputTextCustomEmojiAttribute(
             interactivelySelectedFromPackId: nil,
             fileId: file?.fileId.id ?? 0,
@@ -620,7 +636,7 @@ private class GiftIconLayer: SimpleLayer {
     
     init(
         context: AccountContext,
-        gift: ProfileGiftsContext.State.StarGift,
+        gift: PeerInfoGiftsCoverComponent.Icon,
         size: CGSize,
         glowing: Bool
     ) {
@@ -631,19 +647,14 @@ private class GiftIconLayer: SimpleLayer {
         
         var file: TelegramMediaFile?
         var color: UIColor = .white
-        switch gift.gift {
-        case let .generic(gift):
-            file = gift.file
-        case let .unique(gift):
-            for attribute in gift.attributes {
-                if case let .model(_, fileValue, _, _) = attribute {
-                    file = fileValue
-                } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
-                    color = UIColor(rgb: UInt32(bitPattern: innerColor))
-                }
+        for attribute in gift.attributes {
+            if case let .model(_, fileValue, _, _) = attribute {
+                file = fileValue
+            } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
+                color = UIColor(rgb: UInt32(bitPattern: innerColor))
             }
         }
-        
+
         let emoji = ChatTextInputTextCustomEmojiAttribute(
             interactivelySelectedFromPackId: nil,
             fileId: file?.fileId.id ?? 0,

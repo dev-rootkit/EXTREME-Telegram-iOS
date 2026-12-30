@@ -34,5 +34,63 @@ struct CheckExtremePreferences {
         let bytes = try JSONEncoder().encode(profile)
         let decoded = try JSONDecoder().decode(ExtremeLocalProfile.self, from: bytes)
         precondition(decoded == profile)
+
+        let legacy = Data(#"{"enabled":true,"handles":["@legacy"],"numbers":[],"gifts":["moon"],"edition":4}"#.utf8)
+        var local = try JSONDecoder().decode(ExtremeLocalProfile.self, from: legacy)
+        precondition(local.items.isEmpty && local.activeLevel == nil && local.handles == ["@legacy"])
+        precondition(ExtremeLocalProfile.slug(" https://t.me/nft/SwissWatch-8958 ") == "SwissWatch-8958")
+        for invalid in ["https://example.com/nft/a-1", "https://t.me/nft/A-2/3", "a-0", "a-+1", "", "a--2", "a-2?query"] {
+            precondition(ExtremeLocalProfile.slug(invalid) == nil)
+        }
+        precondition(ExtremeLocalProfile.anonymousNumber("+888 1234 5678") == "+888 1234 5678")
+        precondition(ExtremeLocalProfile.anonymousNumber("00001111") == "+888 0000 1111")
+        precondition(ExtremeLocalProfile.anonymousNumber("12345") == nil)
+        precondition(ExtremeLocalProfile.parse("+888 123, +888123", phones: true) == nil)
+        precondition(ExtremeLocalProfile.nano("0,000000001") == 1)
+        precondition(ExtremeLocalProfile.nano("15.25") == 15250000000)
+        precondition(ExtremeLocalProfile.nano("9223372036.854775807") == Int64.max)
+        for invalid in ["-1", "1.1234567890", "Infinity", "", "1.0.0", "9223372036.854775808"] {
+            precondition(ExtremeLocalProfile.nano(invalid) == nil)
+        }
+        precondition(ExtremeLocalProfile.parseProgress(" 0 / 100 ") == "0/100")
+        precondition(ExtremeLocalProfile.parseProgress("10/10") == "10/10")
+        for invalid in ["1/0", "11/10", "0/-1", "1/2/3", "a/b", "0.5/1"] {
+            precondition(ExtremeLocalProfile.parseProgress(invalid) == nil)
+        }
+        for level in 0...100 {
+            local.level = level
+            precondition(local.activeLevel == ((1...99).contains(level) ? level : nil))
+        }
+        local.level = 99
+        local.gram = "17.5"
+        local.progress = "1/10"
+        local.prices = ["@legacy": "25", "@unused": "1"]
+        local.removeUnusedPrices()
+        precondition(local.prices == ["@legacy": "25"])
+        local.enabled = false
+        precondition(!local.visible && local.activeGram == nil && local.activeLevel == nil)
+        func sample(_ number: Int32, pinned: Bool) -> ExtremeLocalProfile.Decoration {
+            ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Test", number: number, pinned: pinned, artwork: Data([1]))
+        }
+        try local.put(sample(1, pinned: false))
+        for number in 2...7 { try local.put(sample(Int32(number), pinned: true)) }
+        precondition(local.ordered.first?.number == 2 && local.ordered.last?.number == 1)
+        do {
+            try local.put(sample(8, pinned: true))
+            preconditionFailure("pin limit")
+        } catch ExtremeLocalProfile.ChangeError.pins {}
+        do {
+            try local.put(sample(1, pinned: false))
+            preconditionFailure("duplicate edition")
+        } catch ExtremeLocalProfile.ChangeError.duplicate {}
+        var replacement = local.items[0]
+        replacement.number = 100
+        try local.put(replacement)
+        precondition(local.items.count == 7 && local.items[0].number == 100)
+        local.save(user)
+        defer { ExtremeLocalProfile().save(user) }
+        precondition(ExtremeLocalProfile.load(user) == local && !ExtremeLocalProfile.load(other).visible)
+        ExtremeLocalProfile().save(user)
+        precondition(!ExtremeLocalProfile.load(user).visible)
     }
 }

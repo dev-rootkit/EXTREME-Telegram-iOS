@@ -1050,6 +1050,11 @@ final class ProfileScreenComponent: Component {
             }
 
             self.headerView.onLevelTap = { [weak self] in
+                if let self, self.snapshot?.isMyProfile == true, let context = self.component?.context,
+                   let row = ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value()).levelRow {
+                    row.present(from: self)
+                    return
+                }
                 self?.controller?.actionRouter.perform(.openLevelInfo, source: .none)
             }
             self.headerView.onBadgeTap = { [weak self] badgeView in
@@ -1363,7 +1368,7 @@ final class ProfileScreenComponent: Component {
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
                 var displayRows = infoRows.map(\.row)
                 if snapshot.isMyProfile, component.data?.peer?.id == component.context.account.peerId {
-                    displayRows = self.extremeShelf.decorate(displayRows, account: component.context.account.peerId.id._internalGetInt64Value())
+                    displayRows = self.extremeShelf.decorate(displayRows, context: component.context, strings: environment.strings)
                     let visibleIDs = Set(displayRows.map(\.id))
                     infoInteractions = infoInteractions.filter { visibleIDs.contains($0.key) }
                 }
@@ -4040,6 +4045,10 @@ final class ProfileScreenComponent: Component {
         }
 
         private func infoRowTapped(_ id: String, view: UIView) {
+            if id.hasPrefix("extreme."), self.snapshot?.isMyProfile == true {
+                self.extremeShelf.open(id, from: view)
+                return
+            }
             guard let controller = self.controller, let interaction = self.infoInteractions[id] else {
                 return
             }

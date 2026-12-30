@@ -8,6 +8,7 @@ import PhoneNumberFormat
 import PeerInfoData
 import TranslateUI
 import WalletContext
+import PeerInfoCommon
 import ProfileModel
 import PeerInfoPaneNode
 
@@ -68,7 +69,9 @@ extension ProfileSnapshot {
         }
 
         var level: Int?
-        if let starRating = cachedUserData?.starRating {
+        if isMyProfile, user.id == context.account.peerId, let custom = ExtremeLocalProfile.load(user.id.id._internalGetInt64Value()).activeLevel {
+            level = custom
+        } else if let starRating = cachedUserData?.starRating {
             level = Int(starRating.level)
         }
 

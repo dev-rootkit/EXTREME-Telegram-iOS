@@ -6,6 +6,7 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
 import AccountContext
+import PeerInfoCommon
 import ProfileScreen
 import ContactListUI
 import CallListUI
@@ -287,6 +288,15 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
                 self?.openExtremeSavedMessages()
             }, openSettings: { [weak self] in
                 self?.openSettings(edit: false)
+            }, openProfile: { [weak self] nav in
+                guard let self else { return }
+                let editor = ExtremeProfileEditor(context: self.context) { controller, account in
+                    let child = ExtremePanelController(style: .insetGrouped)
+                    child.title = "Цвет обоев"
+                    ExtremeHub.configureBackground(child, account: account)
+                    controller.pushViewController(child, animated: true)
+                }
+                nav.pushViewController(editor, animated: true)
             })
             presenter.present(panel, animated: true)
         }

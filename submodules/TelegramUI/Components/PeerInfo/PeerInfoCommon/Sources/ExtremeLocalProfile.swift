@@ -34,10 +34,119 @@ public struct ExtremeLocalProfile: Codable, Equatable {
     public var gifts: [Gift] = []
     public var edition = 1
 
+    // Optional additions keep installations with the original v1 preferences readable.
+    public var progress: String?
+    public var gram: String?
+    public var stars: String?
+    public var prices: [String: String]?
+    public var gradients: Bool?
+    public var particles: Bool?
+    public var glow: Bool?
+    public var motion: Bool?
+    public var level: Int?
+
+    public static let changed = Notification.Name("EXTREME.localVisualsChanged")
+
+    public var activeGram: Int64? {
+        guard enabled, let gram else { return nil }
+        return Self.nano(gram)
+    }
+    static func nano(_ text: String) -> Int64? {
+        let parts = text.replacingOccurrences(of: ",", with: ".").components(separatedBy: ".")
+        guard (1...2).contains(parts.count), parts[0].count <= 10,
+              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
+        let decimals = parts.count == 2 ? parts[1] : ""
+        guard decimals.count <= 9 else { return nil }
+        return Int64(parts[0] + decimals + String(repeating: "0", count: 9 - decimals.count))
+    }
+    static func parseProgress(_ input: String) -> String? {
+        let parts = input.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, parts.allSatisfy({ (1...12).contains($0.count) && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let done = Int64(parts[0]), let target = Int64(parts[1]), target > 0, done <= target else { return nil }
+        return "\(done)/\(target)"
+    }
+    static func priceKey(_ value: String) -> String {
+        value.hasPrefix("+") ? "+" + value.filter(\.isNumber) : value.lowercased()
+    }
+    mutating func removeUnusedPrices() {
+        let keys = Set((handles + numbers).map(Self.priceKey))
+        prices = prices?.filter { keys.contains($0.key) }
+    }
+
+    public var collection: [Decoration]?
+
+    public struct Decoration: Equatable, Codable {
+        public let id: UUID
+        public let giftId: Int64
+        public let title: String
+        public var number: Int32
+        public var pinned: Bool
+        // Model, backdrop and pattern only. No owner, reference, message or payment data.
+        let artwork: Data
+    }
+
+    public static let maxItems = 60
+    public static let maxPins = 6
+    public static let levels = 1...99
+    public var activeLevel: Int? {
+        guard enabled, let level, Self.levels.contains(level) else { return nil }
+        return level
+    }
+
+    public var items: [Decoration] { collection ?? [] }
+    public var ordered: [Decoration] {
+        items.filter { $0.pinned } + items.filter { !$0.pinned }
+    }
+
+    enum ChangeError: Error { case full, duplicate, pins, invalid }
+
+    mutating func put(_ item: Decoration) throws {
+        guard item.number > 0, item.number <= 999999999, !item.artwork.isEmpty,
+              item.artwork.count <= 65536 else { throw ChangeError.invalid }
+        var values = items
+        if let index = values.firstIndex(where: { $0.id == item.id }) {
+            values[index] = item
+        } else {
+            guard values.count < Self.maxItems else { throw ChangeError.full }
+            values.append(item)
+        }
+        guard !values.contains(where: { $0.id != item.id && $0.giftId == item.giftId && $0.number == item.number }) else {
+            throw ChangeError.duplicate
+        }
+        guard values.filter({ $0.pinned }).count <= Self.maxPins else { throw ChangeError.pins }
+        guard values.reduce(0, { $0 + $1.artwork.count }) <= 512 * 1024 else { throw ChangeError.full }
+        collection = values
+        enabled = true
+    }
+
+    static func slug(_ input: String) -> String? {
+        var value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["https://t.me/nft/", "t.me/nft/"] where value.lowercased().hasPrefix(prefix) {
+            value.removeFirst(prefix.count)
+            break
+        }
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 2, (1...80).contains(parts[0].count),
+              parts[0].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
+              (1...9).contains(parts[1].count), parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
+              let number = Int32(parts[1]), number > 0 else { return nil }
+        return value
+    }
+
+    static func anonymousNumber(_ input: String) -> String? {
+        let cleaned = input.trimmingCharacters(in: .whitespaces)
+        let raw = cleaned.first == "+" ? String(cleaned.dropFirst()) : cleaned
+        guard raw.count <= 23, raw.allSatisfy({ "0123456789 -()".contains($0) }) else { return nil }
+        var digits = raw.filter { $0.isNumber }
+        if digits.count == 11 && digits.hasPrefix("888") { digits.removeFirst(3) }
+        guard digits.count == 8 else { return nil }
+        return "+888 \(digits.prefix(4)) \(digits.suffix(4))"
+    }
+
     public init() {}
 
     public var visible: Bool {
-        enabled && !(handles.isEmpty && numbers.isEmpty && gifts.isEmpty)
+        enabled && !(handles.isEmpty && numbers.isEmpty && gifts.isEmpty && items.isEmpty && activeLevel == nil && progress == nil && activeGram == nil && stars == nil)
     }
 
     /// Parse display-only aliases. An empty field restores the Telegram row.
@@ -60,7 +169,7 @@ public struct ExtremeLocalProfile: Codable, Equatable {
                       value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else { return nil }
                 value = "@" + value
             }
-            guard !values.contains(where: { $0.lowercased() == value.lowercased() }) else { return nil }
+            guard !values.contains(where: { priceKey($0) == priceKey(value) }) else { return nil }
             values.append(value)
         }
         return values
@@ -70,15 +179,25 @@ public struct ExtremeLocalProfile: Codable, Equatable {
         "EXTREME.local-profile.v1.\(account)"
     }
 
+    private final class Entry: NSObject {
+        let value: ExtremeLocalProfile
+        init(_ value: ExtremeLocalProfile) { self.value = value }
+    }
+    private static let cache = NSCache<NSNumber, Entry>()
+
     /// Each Telegram account has a separate local collection.
     public static func load(_ account: Int64) -> Self {
+        if Thread.isMainThread, let cached = Self.cache.object(forKey: NSNumber(value: account)) { return cached.value }
         guard account > 0, let data = UserDefaults.standard.data(forKey: key(account)),
               let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        if Thread.isMainThread { Self.cache.setObject(Entry(value), forKey: NSNumber(value: account)) }
         return value
     }
 
     public func save(_ account: Int64) {
         guard account > 0 else { return }
+        defer { NotificationCenter.default.post(name: Self.changed, object: NSNumber(value: account)) }
+        Self.cache.removeObject(forKey: NSNumber(value: account))
         if self == Self() {
             UserDefaults.standard.removeObject(forKey: Self.key(account))
         } else if let data = try? JSONEncoder().encode(self) {

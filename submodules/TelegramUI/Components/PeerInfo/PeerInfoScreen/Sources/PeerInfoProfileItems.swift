@@ -187,7 +187,16 @@ func infoItems(
         } else {
             local = ExtremeLocalProfile()
         }
-        if local.visible {
+        for row in local.displayRows(strings: presentationData.strings, includeGram: false) {
+            let localItem = PeerInfoScreenLabeledValueItem(
+                id: row.id, label: row.label, rightLabel: "EXTREME",
+                text: row.value, textColor: .accent,
+                action: { node, _ in row.present(from: node.view) },
+                requestLayout: { animated in interaction.requestLayout(animated) }
+            )
+            items[currentPeerInfoSection]!.append(localItem)
+        }
+        if local.hasShelf {
             items[currentPeerInfoSection]!.append(ExtremeShelfItem(profile: local))
         }
         if (!local.visible || local.numbers.isEmpty), let phone = user.phone {

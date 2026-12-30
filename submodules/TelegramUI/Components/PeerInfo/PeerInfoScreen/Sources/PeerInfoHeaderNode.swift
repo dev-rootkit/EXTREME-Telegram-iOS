@@ -25,7 +25,6 @@ import ComponentFlow
 import EmojiStatusComponent
 import AnimationCache
 import MultiAnimationRenderer
-import ComponentDisplayAdapters
 import ChatTitleView
 import AppBundle
 import AvatarVideoNode
@@ -38,6 +37,7 @@ import PeerInfoCoverComponent
 import PeerInfoPaneNode
 import MultilineTextComponent
 import PeerInfoRatingComponent
+import PeerInfoCommon
 import UndoUI
 import ProfileLevelInfoScreen
 import PlainButtonComponent
@@ -692,8 +692,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
+        let visuals: ExtremeLocalProfile
+        if self.isMyProfile && peer?.id == self.context.account.peerId {
+            visuals = ExtremeLocalProfile.load(self.context.account.peerId.id._internalGetInt64Value())
+        } else {
+            visuals = ExtremeLocalProfile()
+        }
         let currentWalletBalance: Int64?
-        if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
+        if let amount = visuals.activeGram {
+            currentWalletBalance = amount
+        } else if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
             currentWalletBalance = balance
         } else {
             currentWalletBalance = nil
@@ -914,7 +922,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let accentRatingBackgroundColor: UIColor
-        if let currentStarRating = self.currentStarRating, currentStarRating.level < 0 {
+        if visuals.activeLevel == nil, let currentStarRating = self.currentStarRating, currentStarRating.level < 0 {
             accentRatingBackgroundColor = UIColor(rgb: 0xFF3B30)
         } else {
             accentRatingBackgroundColor = presentationData.theme.list.itemCheckColors.fillColor
@@ -1494,7 +1502,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
         self.avatarListNode.avatarContainerNode.updateAccessibility(label: presentationData.strings.Privacy_ProfilePhoto, moreLabel: presentationData.strings.Common_More)
         
-        if let starRating = self.currentStarRating {
+        if let visibleLevel = visuals.activeLevel ?? self.currentStarRating.map({ Int($0.level) }) {
             let subtitleRating: ComponentView<Empty>
             var subtitleRatingTransition = ComponentTransition(transition)
             if let current = self.subtitleRating {
@@ -1511,8 +1519,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     backgroundColor: ratingBackgroundColor,
                     borderColor: ratingBorderColor,
                     foregroundColor: ratingForegroundColor,
-                    level: Int(starRating.level),
+                    level: visibleLevel,
                     action: { [weak self] in
+                        if let row = visuals.levelRow, let self {
+                            row.present(from: self.view)
+                            return
+                        }
                         guard let self, let peer = self.peer, let currentStarRating = self.currentStarRating else {
                             return
                         }
@@ -2530,6 +2542,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     context: self.context,
                     peerId: peer.id,
                     giftsContext: profileGiftsContext,
+                    decorations: visuals.pins.map { pin in
+                        PeerInfoGiftsCoverComponent.Icon(id: pin.id, title: pin.title, number: pin.number, attributes: pin.attributes)
+                    },
+                    openDecoration: { [weak self] id in
+                        guard let self else { return }
+                        ExtremeLocalProfile.showPin(id, context: self.context, from: self.view)
+                    },
                     hasBackground: hasBackground,
                     avatarCenter: apparentAvatarFrame.center,
                     avatarSize: apparentAvatarFrame.size,
@@ -2634,7 +2653,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             } else {
                 iconColor = presentationData.theme.list.itemAccentColor
             }
-            let balanceTitle = presentationData.strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+            let balanceTitle = visuals.activeGram != nil ? "GRAM · EXTREME" : presentationData.strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
             // Shrink unusually long amounts/localizations to fit the profile band.
             let maximumBalanceWidth = max(1.0, width - stripLeft - stripRight - 32.0)
             let titleWidth = (balanceTitle as NSString).size(withAttributes: [.font: Font.regular(12.0)]).width
@@ -2675,6 +2694,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     minSize: CGSize(width: 0.0, height: 20.0),
                     contentInsets: UIEdgeInsets(top: 1.0, left: 8.0, bottom: 1.0, right: 8.0),
                     action: { [weak self] in
+                        if let row = visuals.gramRow, let self {
+                            row.present(from: self.view)
+                            return
+                        }
                         self?.openWallet?()
                     }
                 )),

@@ -19,7 +19,7 @@ enum ExtremeHub {
     private typealias Group = ExtremePanelController.Group
     static let accent = UIColor(red: 0.79, green: 0.56, blue: 1, alpha: 1)
 
-    static func make(account: Int64, openSaved: @escaping () -> Void, openSettings: @escaping () -> Void) -> UINavigationController {
+    static func make(account: Int64, openSaved: @escaping () -> Void, openSettings: @escaping () -> Void, openProfile: @escaping (UINavigationController) -> Void) -> UINavigationController {
         let page = ExtremePanelController(style: .insetGrouped)
         page.branded = true
         page.title = "EXTREME"
@@ -29,17 +29,8 @@ enum ExtremeHub {
             configureTests(child, account: account, openSaved: openSaved)
             panel.navigationController?.pushViewController(child, animated: true)
         }
-        let profile = Row("person.crop.circle.fill", accent, "Мой профиль", "Подарки, юзернеймы и номера") { panel in
-            let child = ExtremePanelController(style: .insetGrouped)
-            child.title = "Мой профиль"
-            configureProfile(child, account: account)
-            panel.navigationController?.pushViewController(child, animated: true)
-        }
-        let wallpaper = Row("sparkles", .systemCyan, "Фон чатов", "Анимированные градиенты") { panel in
-            let child = ExtremePanelController(style: .insetGrouped)
-            child.title = "Фон чатов"
-            configureBackground(child, account: account)
-            panel.navigationController?.pushViewController(child, animated: true)
+        let profile = Row("person.crop.circle.fill", accent, "Visuals", "Профиль, коллекции, уровень и эффекты") { panel in
+            if let nav = panel.navigationController { openProfile(nav) }
         }
         let keys = Row("key.fill", accent, "Keys", "Управление ключами чата") { panel in
             explain(panel, "Ключи чата", "Откройте личный чат → замок → Менеджер ключей. Там можно сверить отпечаток, экспортировать или отозвать ключ.")
@@ -72,7 +63,7 @@ enum ExtremeHub {
             configureClipboard(child)
             panel.navigationController?.pushViewController(child, animated: true)
         }
-        page.groups = [Group("", [tests, profile, wallpaper]), Group("", [keys, pair, security]), Group("", [backup, notice, clipboard], note: "EXTREME   ·   Secure. Private. Yours.")]
+        page.groups = [Group("", [tests, profile]), Group("", [keys, pair, security]), Group("", [backup, notice, clipboard], note: "EXTREME   ·   Secure. Private. Yours.")]
         let nav = page.sheet(dark: true)
         nav.view.tintColor = accent
         return nav
@@ -104,7 +95,7 @@ enum ExtremeHub {
         ]
     }
 
-    private static func configureBackground(_ page: ExtremePanelController, account: Int64) {
+    static func configureBackground(_ page: ExtremePanelController, account: Int64) {
         let current = ExtremeChatBackdrop.style(account)
         let rows = ExtremeChatBackdrop.Style.allCases.map { style in
             Row("circle.fill", style.colors.first ?? .secondaryLabel, style.title, selected: current == style) { panel in
@@ -113,114 +104,6 @@ enum ExtremeHub {
             }
         }
         page.groups = [Group("Поверх обоев Telegram", rows, note: "Цвета плавно перемещаются в чатах этого аккаунта. При энергосбережении или уменьшении движения фон остаётся статичным.")]
-    }
-
-    private enum Field {
-        case handles, numbers, edition
-    }
-
-    private static func configureProfile(_ page: ExtremePanelController, account: Int64) {
-        let profile = ExtremeLocalProfile.load(account)
-        let enabled = Row("eye.fill", accent, "Локальная витрина", profile.enabled ? "Включена" : "Выключена", selected: profile.enabled) { panel in
-            var value = ExtremeLocalProfile.load(account)
-            value.enabled.toggle()
-            value.save(account)
-            configureProfile(panel, account: account)
-        }
-        let handles = Row("at", accent, "Юзернеймы", profile.handles.isEmpty ? "Как в Telegram" : profile.handles.joined(separator: ", ")) { panel in
-            edit(.handles, page: panel, account: account)
-        }
-        let numbers = Row("phone.fill", accent, "Номера", profile.numbers.isEmpty ? "Как в Telegram" : profile.numbers.joined(separator: ", ")) { panel in
-            edit(.numbers, page: panel, account: account)
-        }
-        let edition = Row("number", accent, "Номер коллекции", "#\(profile.edition)") { panel in
-            edit(.edition, page: panel, account: account)
-        }
-        let gifts = ExtremeLocalProfile.Gift.allCases.map { gift in
-            Row(gift.symbol, gift.color, gift.name, selected: profile.gifts.contains(gift)) { panel in
-                var value = ExtremeLocalProfile.load(account)
-                if value.gifts.contains(gift) {
-                    value.gifts.removeAll { $0 == gift }
-                } else {
-                    value.gifts.append(gift)
-                    value.enabled = true
-                }
-                value.save(account)
-                configureProfile(panel, account: account)
-            }
-        }
-        let reset = Row("arrow.counterclockwise", .systemRed, "Сбросить витрину") { panel in
-            let alert = UIAlertController(title: "Удалить локальное оформление?", message: "Данные аккаунта Telegram останутся без изменений.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Сбросить", style: .destructive, handler: { [weak panel] _ in
-                ExtremeLocalProfile().save(account)
-                if let panel { configureProfile(panel, account: account) }
-            }))
-            panel.present(alert, animated: true)
-        }
-        page.groups = [
-            Group("Только на этом устройстве", [enabled, handles, numbers], note: "Откройте Настройки → Мой профиль. Это оформление видите только вы. Редактор Telegram показывает настоящие данные."),
-            Group("Коллекционные подарки · \(profile.gifts.count) из 6", [edition] + gifts, note: "Декоративные карточки в порядке выбора. Они не дают прав на NFT, имя или номер."),
-            Group("", [reset])
-        ]
-    }
-
-    private static func edit(_ field: Field, page: ExtremePanelController, account: Int64) {
-        let profile = ExtremeLocalProfile.load(account)
-        let title: String
-        let help: String
-        let initial: String
-        switch field {
-        case .handles:
-            title = "Юзернеймы"
-            help = "До трёх имён через запятую. Латиница, цифры и _. Очистите поле для сброса."
-            initial = profile.handles.joined(separator: ", ")
-        case .numbers:
-            title = "Номера"
-            help = "До трёх номеров через запятую, от 3 до 15 цифр в каждом. Очистите поле для сброса."
-            initial = profile.numbers.joined(separator: ", ")
-        case .edition:
-            title = "Номер коллекции"
-            help = "От 1 до 999999. Применяется ко всем карточкам."
-            initial = String(profile.edition)
-        }
-        let alert = UIAlertController(title: title, message: help, preferredStyle: .alert)
-        alert.addTextField { input in
-            input.text = initial
-            input.autocorrectionType = .no
-            input.autocapitalizationType = .none
-            input.keyboardType = field == .edition ? .numberPad : .asciiCapable
-            input.clearButtonMode = .whileEditing
-        }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Сохранить", style: .default, handler: { [weak page, weak alert] _ in
-            guard let page, let input = alert?.textFields?.first?.text else { return }
-            var value = ExtremeLocalProfile.load(account)
-            switch field {
-            case .handles, .numbers:
-                guard let entries = ExtremeLocalProfile.parse(input, phones: field == .numbers) else {
-                    showInputError(page, help: help)
-                    return
-                }
-                if field == .numbers { value.numbers = entries } else { value.handles = entries }
-                if !entries.isEmpty { value.enabled = true }
-            case .edition:
-                guard let id = Int(input), (1...999999).contains(id) else {
-                    showInputError(page, help: help)
-                    return
-                }
-                value.edition = id
-            }
-            value.save(account)
-            configureProfile(page, account: account)
-        }))
-        page.present(alert, animated: true)
-    }
-
-    private static func showInputError(_ page: ExtremePanelController, help: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak page] in
-            if let page { explain(page, "Проверьте ввод", help) }
-        }
     }
 
     private static func configureClipboard(_ panel: ExtremePanelController) {

@@ -12,6 +12,7 @@ import AccountContext
 import TelegramUIPreferences
 import PhoneNumberFormat
 import PeerInfoData
+import PeerInfoCommon
 import PeerInfoPaneNode
 import GlassBackgroundComponent
 import ProfileModel
@@ -674,8 +675,30 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         }
         self.orbitGiftsContext = giftsContext
         self.orbitGiftsDisposable?.dispose()
+        let local: [ProfileGiftOrbitsView.Gift]
+        if peer.id == self.context.account.peerId && profileEntryIsMyProfile(self.entry) {
+            let visuals = ExtremeLocalProfile.load(peer.id.id._internalGetInt64Value())
+            local = visuals.pins.compactMap { pin -> ProfileGiftOrbitsView.Gift? in
+                var model: TelegramMediaFile?
+                var pattern: TelegramMediaFile?
+                var color = UIColor.white
+                for attribute in pin.attributes {
+                    switch attribute {
+                    case let .model(_, file, _, _): model = file
+                    case let .pattern(_, file, _): pattern = file
+                    case let .backdrop(_, _, inner, _, _, _, _): color = UIColor(rgb: UInt32(bitPattern: inner))
+                    default: break
+                    }
+                }
+                guard let model else { return nil }
+                return ProfileGiftOrbitsView.Gift(id: pin.id, title: pin.title, number: pin.number, model: model, pattern: pattern, color: color)
+            }
+        } else {
+            local = []
+        }
         self.orbitGiftsDisposable = (profileOrbitGiftsSignal(context: self.context, giftsContext: giftsContext, peerId: peer.id)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] gifts in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] serverGifts in
+            let gifts = local.isEmpty ? serverGifts : Array((local + serverGifts).prefix(6))
             guard let self else {
                 return
             }

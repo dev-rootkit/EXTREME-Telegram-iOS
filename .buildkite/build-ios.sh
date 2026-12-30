@@ -19,6 +19,12 @@ common="$profiles/PeerInfoCommon/Sources"
 xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" \
   "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift" "$ui/TelegramRootController.swift" \
   "$ui/ExtremeChatBackdrop.swift" "$ui/ExtremeTestMode.swift" \
+  "$common"/Extreme*.swift \
+  "$profiles/PeerInfoScreen/Sources/PeerInfoHeaderNode.swift" \
+  "$profiles/ProfileScreen/Sources/ProfileSnapshotAdapter.swift" \
+  "$profiles/ProfileScreen/Sources/ProfileScreen.swift" \
+  "$profiles/ProfileScreen/Sources/PageCore/ProfilePageCore+Pass.swift" \
+  "$profiles/PeerInfoCoverComponent/Sources/PeerInfoGiftsCoverComponent.swift" \
   "$profiles/PeerInfoScreen/Sources/PeerInfoProfileItems.swift" \
   "$profiles/PeerInfoScreen/Sources/ListItems/ExtremeShelfItem.swift" \
   "$profiles/ProfileScreen/Sources/ExtremeShelfContent.swift" "$profiles/ProfileScreen/Sources/ProfileScreenComponent.swift" \
