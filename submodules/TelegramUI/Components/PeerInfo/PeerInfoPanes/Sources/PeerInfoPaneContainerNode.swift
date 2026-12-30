@@ -127,6 +127,8 @@ private final class GiftsTabItemComponent: Component {
                     let id: AnyHashable
                     if let reference = icon.reference {
                         id = reference
+                    } else if case let .unique(gift) = icon.gift, gift.slug.hasPrefix("extreme:") {
+                        id = gift.slug
                     } else {
                         id = index
                     }
@@ -1477,8 +1479,11 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
                         content = .title(HorizontalTabsComponent.Tab.Title(text: presentationData.strings.PeerInfo_SavedMessagesTabTitle, entities: [], enableAnimations: false))
                     case .gifts:
                         var icons: [ProfileGiftsContext.State.StarGift] = []
-                        if let gifts = data?.profileGiftsContext?.currentState?.gifts.prefix(3) {
-                            icons = Array(gifts)
+                        if let peerId = data?.peer?.id, peerId == self.context.account.peerId {
+                            icons = LocalProfileGifts.tiles(context: self.context, peerId: peerId, limit: 3)
+                        }
+                        if let gifts = data?.profileGiftsContext?.currentState?.gifts {
+                            icons.append(contentsOf: gifts.prefix(3 - icons.count))
                         }
                         content = .custom(AnyComponent(
                             GiftsTabItemComponent(context: self.context, icons: icons, title: presentationData.strings.PeerInfo_PaneGifts, theme: presentationData.theme, tintsTitle: self.tintsTabTitles)

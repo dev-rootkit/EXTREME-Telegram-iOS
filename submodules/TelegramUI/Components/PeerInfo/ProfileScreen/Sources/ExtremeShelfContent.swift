@@ -1,65 +1,58 @@
-import ComponentFlow
+import UIKit
 import AccountContext
 import TelegramPresentationData
+import TelegramCore
+import TextFormat
+import TelegramStringFormatting
 import PeerInfoCommon
-import UIKit
 
-final class ExtremeShelfContent: ProfileInfoRowCustomContent {
-    private let shelf = ExtremeGiftShelf(frame: .zero)
-    private var profile = ExtremeLocalProfile()
-
-    private var context: AccountContext?
+final class LocalProfileFields {
     private var fields: [ExtremeLocalProfile.DisplayRow] = []
+    private(set) var usernameId: String?
 
-    func open(_ id: String, from view: UIView) {
-        if id == "extreme.local.shelf" {
-            shelf.open()
-            return
-        }
-        fields.first { $0.id == id }?.present(from: view)
+    func field(id: String) -> ExtremeLocalProfile.DisplayRow? {
+        return fields.first { $0.id == id }
+    }
+
+    func field(mention: String) -> ExtremeLocalProfile.DisplayRow? {
+        return fields.first { $0.value == mention }
     }
 
     func decorate(_ rows: [ProfileInfoCardView.Row], context: AccountContext, strings: PresentationStrings) -> [ProfileInfoCardView.Row] {
-        self.context = context
-        self.fields = []
-        let account = context.account.peerId.id._internalGetInt64Value()
-        let local = ExtremeLocalProfile.load(account)
-        guard local.visible else { return rows }
-        self.profile = local
-        let result = rows.filter { row in
-            if row.id == "username" && !local.handles.isEmpty { return false }
-            if row.id == "phone" && !local.numbers.isEmpty { return false }
-            return true
+        let local = ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value())
+        fields = local.displayRows(strings: strings)
+        usernameId = nil
+        guard !fields.isEmpty else { return rows }
+
+        let colors = ProfileInfoCardView.Colors.textSentinels
+        let attributes = ProfileInfoCardView.valueAttributes(color: colors.accentAction)
+        let phones = fields.filter { $0.value.hasPrefix("+") }
+        let names = fields.filter { $0.value.hasPrefix("@") }
+        var result = rows.filter { row in
+            !(row.id == "phone" && !phones.isEmpty || row.id == "username" && !names.isEmpty)
         }
-        self.fields = local.displayRows(strings: strings, includeGram: true)
-        let attributes = ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.Colors.textSentinels.accentAction)
-        let additional = self.fields.map { field in
-            ProfileInfoCardView.Row(
-                id: field.id, label: field.label, rightLabel: "EXTREME",
-                value: NSAttributedString(string: field.value, attributes: attributes),
-                hasTap: true, accessibilityLabel: field.label + ", " + field.value
+        if let first = names.first {
+            usernameId = first.id
+            let rest = names.dropFirst().map { $0.value }.joined(separator: ", ")
+            let extra = rest.isEmpty ? nil : strings.Profile_AdditionalUsernames(rest).string
+            let extraText = extra.map { text in
+                ProfileScreenComponent.entityText(text, entities: generateTextEntities(text, enabledTypes: [.mention]),
+                    color: colors.value, linkColor: colors.accentAction, fontSize: 15.0, underlineLinks: false)
+            }
+            let row = ProfileInfoCardView.Row(
+                id: first.id, label: first.label, value: NSAttributedString(string: first.value, attributes: attributes),
+                extra: extraText, icon: .qrCode, hasTap: true,
+                accessibilityLabel: first.label + ", " + first.value + (extra.map { ", " + $0 } ?? ""),
+                iconAccessibilityLabel: strings.InviteLink_QRCode_Share
             )
+            let insertion = result.firstIndex { $0.id == "phone" }.map { $0 + 1 } ?? 0
+            result.insert(row, at: insertion)
         }
-        guard local.hasShelf else { return additional + result }
-        let shelfRow = ProfileInfoCardView.Row(
-            id: "extreme.local.shelf", label: "", value: NSAttributedString(string: ""),
-            hasTap: !local.items.isEmpty, accessibilityLabel: "Подарки · EXTREME", custom: self
-        )
-        return additional + [shelfRow] + result
-    }
-
-    override func control(at point: CGPoint) -> (() -> Void)? {
-        return self.shelf.control(at: self.shelf.convert(point, from: self.view))
-    }
-
-    override var accessibilityValue: String? { self.shelf.accessibilityLabel }
-
-    override func measure(width: CGFloat, transition: ComponentTransition) -> CGFloat {
-        if self.shelf.superview == nil { self.view.addSubview(self.shelf) }
-        let available = max(1, width - 20)
-        guard let context else { return 0 }
-        let height = self.shelf.measure(self.profile, context: context, width: available)
-        self.shelf.frame = CGRect(x: 10, y: 10, width: available, height: height)
-        return height + 20
+        let numberRows = phones.map { field in
+            ProfileInfoCardView.Row(id: field.id, label: field.label,
+                value: NSAttributedString(string: field.value, attributes: attributes),
+                hasTap: true, accessibilityLabel: field.label + ", " + field.value)
+        }
+        return numberRows + result
     }
 }

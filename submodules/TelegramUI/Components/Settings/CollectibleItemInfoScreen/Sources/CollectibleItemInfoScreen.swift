@@ -136,12 +136,12 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
     
     let context: AccountContext
-    let initialData: CollectibleItemInfoScreen.InitialData
+    let initialData: CollectibleItemInfoScreen.DisplayData
     let dismiss: () -> Void
     
     init(
         context: AccountContext,
-        initialData: CollectibleItemInfoScreen.InitialData,
+        initialData: CollectibleItemInfoScreen.DisplayData,
         dismiss: @escaping () -> Void
     ) {
         self.context = context
@@ -207,7 +207,11 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
             contentHeight += 16.0
             
             let iconAnimationName: String
+            var primaryTitle = environment.strings.CollectibleItemInfo_ButtonOpenInfo
             switch component.initialData.subject {
+            case let .local(value, _):
+                iconAnimationName = value.hasPrefix("@") ? "anim_collectible_username" : "anim_collectible_generic"
+                primaryTitle = environment.strings.Common_OK
             case .username:
                 iconAnimationName = "anim_collectible_username"
             case .phoneNumber:
@@ -234,6 +238,16 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
             let titleText = NSMutableAttributedString()
             let textText = NSMutableAttributedString()
             switch component.initialData.subject {
+            case let .local(value, price):
+                let title = value.hasPrefix("@") ? environment.strings.CollectibleItemInfo_UsernameTitle(value) : environment.strings.CollectibleItemInfo_PhoneTitle(value)
+                titleText.append(NSAttributedString(string: title.string, font: Font.semibold(16.0), textColor: environment.theme.list.itemPrimaryTextColor))
+                for range in title.ranges {
+                    titleText.addAttribute(.foregroundColor, value: environment.theme.list.itemAccentColor, range: range.range)
+                }
+                if let price {
+                    let amount = formatTonAmountText(price, dateTimeFormat: environment.dateTimeFormat)
+                    textText.append(NSAttributedString(string: environment.strings.Gift_Unique_Value + "  ~" + amount, font: Font.semibold(15.0), textColor: environment.theme.list.itemPrimaryTextColor))
+                }
             case let .username(username):
                 let rawTitleString = environment.strings.CollectibleItemInfo_UsernameTitle("@\(username.username)")
                 titleText.append(NSAttributedString(string: rawTitleString.string, font: Font.semibold(16.0), textColor: environment.theme.list.itemPrimaryTextColor))
@@ -431,7 +445,7 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
                         pressedColor: environment.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.8)
                     ),
                     content: AnyComponentWithIdentity(id: AnyHashable(0 as Int), component: AnyComponent(
-                        Text(text: environment.strings.CollectibleItemInfo_ButtonOpenInfo, font: Font.semibold(17.0), color: environment.theme.list.itemCheckColors.foregroundColor)
+                        Text(text: primaryTitle, font: Font.semibold(17.0), color: environment.theme.list.itemCheckColors.foregroundColor)
                     )),
                     isEnabled: true,
                     displaysProgress: false,
@@ -441,6 +455,8 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
                         }
                         
                         switch component.initialData.subject {
+                        case .local:
+                            break
                         case let .username(username):
                             component.context.sharedContext.applicationBindings.openUrl(username.info.url)
                         case let .phoneNumber(phoneNumber):
@@ -465,6 +481,8 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
             
             let copyButtonTitle: String
             switch component.initialData.subject {
+            case let .local(value, _):
+                copyButtonTitle = value.hasPrefix("@") ? environment.strings.CollectibleItemInfo_ButtonCopyUsername : environment.strings.CollectibleItemInfo_ButtonCopyPhone
             case .username:
                 copyButtonTitle = environment.strings.CollectibleItemInfo_ButtonCopyUsername
             case .phoneNumber:
@@ -488,6 +506,9 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
                         
                         let toastText: String
                         switch component.initialData.subject {
+                        case let .local(value, _):
+                            UIPasteboard.general.string = value
+                            toastText = value.hasPrefix("@") ? environment.strings.Conversation_TextCopied : environment.strings.Chat_ToastPhoneNumberCopied
                         case let .username(username):
                             UIPasteboard.general.string = "https://t.me/\(username.username)"
                             toastText = environment.strings.Conversation_LinkCopied
@@ -542,11 +563,11 @@ private final class CollectibleItemInfoScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
     
     let context: AccountContext
-    let initialData: CollectibleItemInfoScreen.InitialData
+    let initialData: CollectibleItemInfoScreen.DisplayData
     
     init(
         context: AccountContext,
-        initialData: CollectibleItemInfoScreen.InitialData
+        initialData: CollectibleItemInfoScreen.DisplayData
     ) {
         self.context = context
         self.initialData = initialData
@@ -652,6 +673,17 @@ private final class CollectibleItemInfoScreenComponent: Component {
 }
 
 public class CollectibleItemInfoScreen: ViewControllerComponentContainer {
+    // Local values never become InitialData, which is also used for sharing verified purchases.
+    fileprivate struct DisplayData {
+        enum Subject {
+            case username(ResolvedSubject.Username)
+            case phoneNumber(ResolvedSubject.PhoneNumber)
+            case local(value: String, price: Int64?)
+        }
+        let peer: EnginePeer?
+        let subject: Subject
+    }
+
     fileprivate enum ResolvedSubject {
         struct Username {
             var username: String
@@ -696,10 +728,23 @@ public class CollectibleItemInfoScreen: ViewControllerComponentContainer {
         }
     }
     
-    public init(context: AccountContext, initialData: InitialData) {
+    public convenience init(context: AccountContext, initialData: InitialData) {
+        let subject: DisplayData.Subject
+        switch initialData.subject {
+        case let .username(name): subject = .username(name)
+        case let .phoneNumber(number): subject = .phoneNumber(number)
+        }
+        self.init(context: context, display: DisplayData(peer: initialData.peer, subject: subject))
+    }
+
+    public convenience init(context: AccountContext, localValue: String, price: Int64?) {
+        self.init(context: context, display: DisplayData(peer: nil, subject: .local(value: localValue, price: price)))
+    }
+
+    private init(context: AccountContext, display: DisplayData) {
         super.init(context: context, component: CollectibleItemInfoScreenComponent(
             context: context,
-            initialData: initialData
+            initialData: display
         ), navigationBarAppearance: .none)
         
         self.statusBar.statusBarStyle = .Ignore

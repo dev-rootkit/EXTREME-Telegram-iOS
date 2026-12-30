@@ -92,6 +92,7 @@ let TitleNodeStateExpanded = 1
 final class PeerInfoHeaderNode: ASDisplayNode {
     private var context: AccountContext
     private let isPremiumDisabled: Bool
+    private let localGiftViewer = LocalProfileGiftViewer()
     private weak var controller: PeerInfoScreenImpl?
     private var presentationData: PresentationData?
     private var state: PeerInfoState?
@@ -1502,7 +1503,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
         self.avatarListNode.avatarContainerNode.updateAccessibility(label: presentationData.strings.Privacy_ProfilePhoto, moreLabel: presentationData.strings.Common_More)
         
-        if let visibleLevel = visuals.activeLevel ?? self.currentStarRating.map({ Int($0.level) }) {
+        let localRating = visuals.displayRating(base: self.currentStarRating)
+        if let rating = localRating ?? self.currentStarRating {
+            let visibleLevel = Int(rating.level)
             let subtitleRating: ComponentView<Empty>
             var subtitleRatingTransition = ComponentTransition(transition)
             if let current = self.subtitleRating {
@@ -1521,18 +1524,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     foregroundColor: ratingForegroundColor,
                     level: visibleLevel,
                     action: { [weak self] in
-                        if let row = visuals.levelRow, let self {
-                            row.present(from: self.view)
-                            return
-                        }
-                        guard let self, let peer = self.peer, let currentStarRating = self.currentStarRating else {
-                            return
-                        }
+                        guard let self, let peer = self.peer else { return }
                         self.controller?.push(ProfileLevelInfoScreen(
                             context: self.context,
                             peer: peer,
-                            starRating: currentStarRating,
-                            pendingStarRating: self.currentPendingStarRating,
+                            starRating: rating,
+                            pendingStarRating: localRating == nil ? self.currentPendingStarRating : nil,
                             customTheme: self.presentationData?.theme
                         ))
                     },
@@ -2547,7 +2544,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     },
                     openDecoration: { [weak self] id in
                         guard let self else { return }
-                        ExtremeLocalProfile.showPin(id, context: self.context, from: self.view)
+                        self.localGiftViewer.open(id, context: self.context, from: self.controller)
                     },
                     hasBackground: hasBackground,
                     avatarCenter: apparentAvatarFrame.center,
@@ -2653,7 +2650,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             } else {
                 iconColor = presentationData.theme.list.itemAccentColor
             }
-            let balanceTitle = visuals.activeGram != nil ? "GRAM · EXTREME" : presentationData.strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+            let balanceTitle = presentationData.strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
             // Shrink unusually long amounts/localizations to fit the profile band.
             let maximumBalanceWidth = max(1.0, width - stripLeft - stripRight - 32.0)
             let titleWidth = (balanceTitle as NSString).size(withAttributes: [.font: Font.regular(12.0)]).width
@@ -2694,10 +2691,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     minSize: CGSize(width: 0.0, height: 20.0),
                     contentInsets: UIEdgeInsets(top: 1.0, left: 8.0, bottom: 1.0, right: 8.0),
                     action: { [weak self] in
-                        if let row = visuals.gramRow, let self {
-                            row.present(from: self.view)
-                            return
-                        }
                         self?.openWallet?()
                     }
                 )),

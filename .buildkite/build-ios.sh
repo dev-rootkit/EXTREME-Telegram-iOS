@@ -20,6 +20,16 @@ xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" 
   "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift" "$ui/TelegramRootController.swift" \
   "$ui/ExtremeChatBackdrop.swift" "$ui/ExtremeTestMode.swift" \
   "$common"/Extreme*.swift \
+  "$profiles/PeerInfoScreen/Sources/PeerInfoSettingsItems.swift" \
+  "$profiles/ProfileScreen/Sources/Actions/ProfileHeaderTapHandler.swift" \
+  "$profiles/ProfileScreen/Sources/PageCore/ProfilePageCore+Layout.swift" \
+  "$profiles/PeerInfoPanes/Sources/PeerInfoPaneContainerNode.swift" \
+  "$profiles/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift" \
+  "$profiles/PeerInfoVisualMediaPaneNode/Sources/LocalProfileGifts.swift" \
+  "$profiles/PeerInfoData/Sources/PeerInfoData.swift" \
+  "submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift" \
+  "submodules/TelegramUI/Components/Stars/StarsTransactionsScreen/Sources/StarsTransactionsScreen.swift" \
+  "submodules/TelegramUI/Components/Settings/CollectibleItemInfoScreen/Sources/CollectibleItemInfoScreen.swift" \
   "$profiles/PeerInfoScreen/Sources/PeerInfoHeaderNode.swift" \
   "$profiles/ProfileScreen/Sources/ProfileSnapshotAdapter.swift" \
   "$profiles/ProfileScreen/Sources/ProfileScreen.swift" \
@@ -50,7 +60,7 @@ xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-v
   @"$storage_test/sources"
 xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-version 5 \
   -warnings-as-errors -emit-module -module-name PeerInfoCommon -emit-module-path "$storage_test/PeerInfoCommon.swiftmodule" \
-  "$common/ExtremeLocalProfile.swift" "$common/ExtremeProfileShelf.swift"
+  "$common/ExtremeLocalProfile.swift"
 xcrun --sdk iphoneos swiftc -sdk "$ios_sdk" -target arm64-apple-ios15.0 -swift-version 5 \
   -warnings-as-errors -typecheck -I "$storage_test" "$ui/ExtremePanelController.swift" "$ui/ExtremeHub.swift" \
   "$ui/ExtremeTestMode.swift" "$ui/ExtremeChatBackdrop.swift"

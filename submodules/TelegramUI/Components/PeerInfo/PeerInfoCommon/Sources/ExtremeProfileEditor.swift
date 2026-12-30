@@ -104,7 +104,7 @@ public final class ExtremeProfileEditor: UITableViewController {
         case .stars:
             symbol = "star.fill"
             config.text = "Баланс Stars"
-            config.secondaryText = profile.stars ?? "Не показывать"
+            config.secondaryText = profile.stars ?? "Как в Telegram"
         case .gram:
             symbol = "creditcard.fill"
             config.text = "Карта GRAM"
@@ -195,7 +195,7 @@ public final class ExtremeProfileEditor: UITableViewController {
             navigationController?.pushViewController(ExtremeLevels(account: account), animated: true)
         case .names, .phone:
             let names = field == .names
-            let help = names ? "До трёх имён через запятую. Латиница, цифры и _." : "До трёх номеров через запятую, от 3 до 15 цифр."
+            let help = names ? "До \(ExtremeLocalProfile.maxHandles) имён через запятую. Латиница, цифры и _." : "До трёх номеров через запятую, от 3 до 15 цифр."
             let initial = (names ? profile.handles : profile.numbers).joined(separator: ", ")
             extremeInput(names ? "Юзернеймы" : "Номера", help: help, initial: initial, keyboard: .asciiCapable) { [weak self] value in
                 guard let self, self.viewIfLoaded?.window != nil else { return }
@@ -239,7 +239,7 @@ public final class ExtremeProfileEditor: UITableViewController {
         switch field {
         case .progress: prompt = ("Прогресс уровня", "Например, 250/1000", profile.progress, .numbersAndPunctuation)
         case .gram: prompt = ("Карта GRAM", "Баланс в GRAM, до 9 знаков после запятой", profile.gram, .decimalPad)
-        default: prompt = ("Баланс Stars", "Целое количество звёзд", profile.stars, .numberPad)
+        default: prompt = ("Баланс Stars", "Число на экране Telegram Stars. Доступный для оплаты баланс не изменится", profile.stars, .numberPad)
         }
         extremeInput(prompt.0, help: prompt.1 + ". Очистите поле для сброса.", initial: prompt.2 ?? "", keyboard: prompt.3) { [weak self] value in
             guard let self, self.viewIfLoaded?.window != nil else { return }
@@ -289,7 +289,8 @@ public final class ExtremeProfileEditor: UITableViewController {
                 var updated = ExtremeLocalProfile.load(self.account)
                 let key = ExtremeLocalProfile.priceKey(value)
                 let rest = (phone ? updated.numbers : updated.handles).filter { ExtremeLocalProfile.priceKey($0) != key }
-                guard rest.count < 3 else { self.extremeNotice("Уберите один элемент из списка. Максимум три."); return }
+                let limit = phone ? 3 : ExtremeLocalProfile.maxHandles
+                guard rest.count < limit else { self.extremeNotice("Уберите один элемент из списка. Максимум \(limit)."); return }
                 if phone { updated.numbers = [value] + rest } else { updated.handles = [value] + rest }
                 var prices = updated.prices ?? [:]
                 prices[key] = price.isEmpty ? nil : price

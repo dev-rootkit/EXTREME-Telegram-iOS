@@ -11,6 +11,7 @@ struct ExtremeGiftDraft {
     var pinned: Bool
     var art: ExtremeArtwork
     let existing: Bool
+    var sourceSlug: String? = nil
 
     init(gift: StarGift.Gift, number: Int32) {
         id = UUID()
@@ -27,6 +28,7 @@ struct ExtremeGiftDraft {
         id = UUID()
         giftId = unique.giftId
         title = unique.title
+        sourceSlug = unique.slug
         number = unique.number
         pinned = false
         art = design
@@ -38,6 +40,7 @@ struct ExtremeGiftDraft {
         id = item.id
         giftId = item.giftId
         title = item.title
+        sourceSlug = item.sourceSlug
         number = item.number
         pinned = item.pinned
         art = design
@@ -125,17 +128,15 @@ class ExtremeGiftGrid: UICollectionViewController, UICollectionViewDelegateFlowL
 final class ExtremeGiftGallery: ExtremeGiftGrid {
     private let tabs = UISegmentedControl(items: ["Витрина", "Каталог"])
     var promptOnOpen = false
-    private let readOnly: Bool
     private var catalog: [StarGift.Gift] = []
     private var displayed: [ExtremeGiftDraft] = []
     private let subscription = MetaDisposable()
     private let lookup = MetaDisposable()
-    private var showCatalog: Bool { !readOnly && tabs.selectedSegmentIndex == 1 }
+    private var showCatalog: Bool { tabs.selectedSegmentIndex == 1 }
 
-    init(context: AccountContext, readOnly: Bool = false) {
-        self.readOnly = readOnly
+    override init(context: AccountContext) {
         super.init(context: context)
-        tabs.selectedSegmentIndex = !readOnly && ExtremeLocalProfile.load(account).items.isEmpty ? 1 : 0
+        tabs.selectedSegmentIndex = ExtremeLocalProfile.load(account).items.isEmpty ? 1 : 0
     }
 
     required init?(coder: NSCoder) { return nil }
@@ -143,11 +144,6 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        if readOnly {
-            title = "Подарки · EXTREME"
-            navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closeGallery))
-            return
-        }
         navigationItem.titleView = tabs
         tabs.addTarget(self, action: #selector(changeTab), for: .valueChanged)
         let link = UIBarButtonItem(image: UIImage(systemName: "link"), style: .plain, target: self, action: #selector(importLink))
@@ -170,13 +166,12 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if promptOnOpen && !readOnly {
+        if promptOnOpen {
             promptOnOpen = false
             importLink()
         }
     }
 
-    @objc private func closeGallery() { dismiss(animated: true) }
     @objc private func changeTab() {
         search.searchBar.text = nil
         refresh()
@@ -221,7 +216,7 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
             lookup.set(nil)
             finishLookup()
         }
-        let editor = ExtremeGiftDesigner(context: context, draft: draft, readOnly: readOnly)
+        let editor = ExtremeGiftDesigner(context: context, draft: draft)
         editor.onSave = { [weak self] in
             self?.tabs.selectedSegmentIndex = 0
             self?.search.searchBar.text = nil

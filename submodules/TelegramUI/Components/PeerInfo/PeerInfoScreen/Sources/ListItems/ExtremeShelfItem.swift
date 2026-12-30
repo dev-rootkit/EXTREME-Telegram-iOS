@@ -1,32 +1,27 @@
+import Foundation
 import AccountContext
-import AsyncDisplayKit
-import Display
 import PeerInfoCommon
 import TelegramPresentationData
-import UIKit
+import AsyncDisplayKit
+import Display
+import TextFormat
+import TelegramCore
 
-final class ExtremeShelfItem: PeerInfoScreenItem {
-    let id: AnyHashable = "extreme.local.shelf"
-    let profile: ExtremeLocalProfile
-
-    init(profile: ExtremeLocalProfile) {
-        self.profile = profile
-    }
-
-    func node() -> PeerInfoScreenItemNode {
-        return ExtremeShelfNode()
-    }
-}
-
-private final class ExtremeShelfNode: PeerInfoScreenItemNode {
-    private let shelf = ExtremeGiftShelf(frame: .zero)
-
-    override func update(context: AccountContext, width: CGFloat, safeInsets: UIEdgeInsets, presentationData: PresentationData, item: PeerInfoScreenItem, topItem: PeerInfoScreenItem?, bottomItem: PeerInfoScreenItem?, hasCorners: Bool, transition: ContainedViewLayoutTransition) -> CGFloat {
-        guard let item = item as? ExtremeShelfItem else { return 0 }
-        if self.shelf.superview == nil { self.view.addSubview(self.shelf) }
-        let available = max(1, width - safeInsets.left - safeInsets.right - 20)
-        let height = self.shelf.measure(item.profile, context: context, width: available)
-        self.shelf.frame = CGRect(x: safeInsets.left + 10, y: 10, width: available, height: height)
-        return height + 20
-    }
+func localUsernameItem(_ names: [ExtremeLocalProfile.DisplayRow], strings: PresentationStrings, context: AccountContext, interaction: PeerInfoInteraction) -> PeerInfoScreenLabeledValueItem? {
+    guard let first = names.first else { return nil }
+    let rest = names.dropFirst().map { $0.value }.joined(separator: ", ")
+    let additional = rest.isEmpty ? nil : strings.Profile_AdditionalUsernames(rest).string
+    return PeerInfoScreenLabeledValueItem(
+        id: first.id, label: strings.Profile_Username, text: first.value, additionalText: additional,
+        textColor: .accent, icon: .qrCode,
+        action: { _, _ in interaction.getController()?.push(first.screen(context: context)) },
+        linkItemAction: { type, item, _, _, _ in
+            if case .tap = type, case let .mention(name) = item,
+               let field = names.first(where: { $0.value == name }) {
+                interaction.getController()?.push(field.screen(context: context))
+            }
+        },
+        iconAction: { interaction.openQrCode() },
+        requestLayout: { animated in interaction.requestLayout(animated) }
+    )
 }

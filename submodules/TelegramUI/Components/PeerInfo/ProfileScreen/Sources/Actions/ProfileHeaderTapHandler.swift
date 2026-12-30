@@ -8,6 +8,8 @@ import PremiumUI
 import GiftViewScreen
 import ProfileLevelInfoScreen
 import ProfileModel
+import PeerInfoCommon
+import PeerInfoPaneNode
 import PeerWalletScreen
 import WalletSendScreen
 
@@ -86,10 +88,15 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
 
     private func openLevelInfo() {
         let environment = self.environment
-        guard let peer = environment.userPeer, let cachedUserData = environment.data?.cachedData as? CachedUserData, let starRating = cachedUserData.starRating else {
-            return
+        guard let peer = environment.userPeer else { return }
+        let data = environment.data?.cachedData as? CachedUserData
+        var local: TelegramStarRating?
+        if peer.id == environment.context.account.peerId, profileEntryIsMyProfile(environment.entry) {
+            local = ExtremeLocalProfile.load(peer.id.id._internalGetInt64Value()).displayRating(base: data?.starRating)
         }
-        environment.push(ProfileLevelInfoScreen(context: environment.context, peer: peer, starRating: starRating, pendingStarRating: cachedUserData.pendingStarRating, customTheme: environment.presentationData.theme))
+        guard let rating = local ?? data?.starRating else { return }
+        environment.push(ProfileLevelInfoScreen(context: environment.context, peer: peer, starRating: rating,
+            pendingStarRating: local == nil ? data?.pendingStarRating : nil, customTheme: environment.presentationData.theme))
     }
 
     /// The Premium intro, from the emoji status the header shows (with its pack, resolved first) or the Premium badge.

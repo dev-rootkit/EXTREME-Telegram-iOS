@@ -47,6 +47,12 @@ public struct ExtremeLocalProfile: Codable, Equatable {
 
     public static let changed = Notification.Name("EXTREME.localVisualsChanged")
 
+    public var activeStars: Int64? {
+        guard enabled, let stars, (1...12).contains(stars.count),
+              stars.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int64(stars)
+    }
+
     public var activeGram: Int64? {
         guard enabled, let gram else { return nil }
         return Self.nano(gram)
@@ -83,8 +89,18 @@ public struct ExtremeLocalProfile: Codable, Equatable {
         public var pinned: Bool
         // Model, backdrop and pattern only. No owner, reference, message or payment data.
         let artwork: Data
+        var sourceSlug: String? = nil
+
+        public var lookupSlug: String? {
+            // Build 10 saved only the display name.
+            let fallback = title.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            guard let slug = ExtremeLocalProfile.slug(sourceSlug ?? "\(fallback)-\(number)"),
+                  slug.hasSuffix("-\(number)") else { return nil }
+            return slug
+        }
     }
 
+    public static let maxHandles = 10
     public static let maxItems = 60
     public static let maxPins = 6
     public static let levels = 1...99
@@ -154,7 +170,7 @@ public struct ExtremeLocalProfile: Codable, Equatable {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return [] }
         let parts = trimmed.components(separatedBy: ",")
-        guard parts.count <= 3 else { return nil }
+        guard parts.count <= (phones ? 3 : Self.maxHandles) else { return nil }
         var values: [String] = []
         for raw in parts {
             var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)

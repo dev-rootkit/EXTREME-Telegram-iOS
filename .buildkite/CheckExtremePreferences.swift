@@ -25,6 +25,9 @@ struct CheckExtremePreferences {
         precondition(profile.handles == ["@iris", "@orbit"])
         precondition(ExtremeLocalProfile.parse("a,A", phones: false) == nil)
         precondition(ExtremeLocalProfile.parse("a,b,c,d", phones: false) == nil)
+        precondition(ExtremeLocalProfile.parse("a,b,c,d,e,f,g,h,i,j", phones: false)?.count == 10)
+        precondition(ExtremeLocalProfile.parse("a,b,c,d,e,f,g,h,i,j,k", phones: false) == nil)
+        precondition(ExtremeLocalProfile.parse("111,222,333,444", phones: true) == nil)
         precondition(ExtremeLocalProfile.parse("a/b", phones: false) == nil)
         precondition(ExtremeLocalProfile.parse(" +888 111, 222 ", phones: true) == ["+888 111", "+222"])
         precondition(ExtremeLocalProfile.parse("abc", phones: true) == nil)
@@ -67,12 +70,30 @@ struct CheckExtremePreferences {
         local.prices = ["@legacy": "25", "@unused": "1"]
         local.removeUnusedPrices()
         precondition(local.prices == ["@legacy": "25"])
+        local.stars = "999999999999"
+        precondition(local.activeStars == 999999999999)
+        for value in ["", "-1", "3.2", "9999999999999", " 12"] {
+            local.stars = value
+            precondition(local.activeStars == nil)
+        }
+        local.stars = "0"
+        precondition(local.activeStars == 0)
         local.enabled = false
+        precondition(local.activeStars == nil)
         precondition(!local.visible && local.activeGram == nil && local.activeLevel == nil)
         func sample(_ number: Int32, pinned: Bool) -> ExtremeLocalProfile.Decoration {
             ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Test", number: number, pinned: pinned, artwork: Data([1]))
         }
-        try local.put(sample(1, pinned: false))
+        var imported = sample(1, pinned: false)
+        let oldData = try JSONEncoder().encode(imported)
+        let legacyGift = try JSONDecoder().decode(ExtremeLocalProfile.Decoration.self, from: oldData)
+        precondition(legacyGift.lookupSlug == "Test-1")
+        imported.sourceSlug = "SwissWatch-1"
+        precondition(imported.lookupSlug == "SwissWatch-1")
+        imported.number = 2
+        precondition(imported.lookupSlug == nil)
+        imported.number = 1
+        try local.put(imported)
         for number in 2...7 { try local.put(sample(Int32(number), pinned: true)) }
         precondition(local.ordered.first?.number == 2 && local.ordered.last?.number == 1)
         do {

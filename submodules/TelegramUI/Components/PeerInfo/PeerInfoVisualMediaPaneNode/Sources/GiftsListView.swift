@@ -41,6 +41,9 @@ final class GiftsListView: UIView {
     let profileGifts: ProfileGiftsContext
     private let giftsCollections: ProfileGiftsCollectionsContext?
     
+    private let localViewer = LocalProfileGiftViewer()
+    private let localTiles: [ProfileGiftsContext.State.StarGift]
+    private var showsLocalTiles = false
     private let canSelect: Bool
     private let ignoreCollection: Int32?
     private let remainingSelectionCount: Int32
@@ -143,6 +146,8 @@ final class GiftsListView: UIView {
         self.profileGifts = profileGifts
         self.giftsCollections = giftsCollections
         self.canSelect = canSelect
+        self.localTiles = !canSelect && profileGifts.collectionId == nil && giftsCollections != nil
+            ? LocalProfileGifts.tiles(context: context, peerId: peerId) : []
         self.ignoreCollection = ignoreCollection
         self.remainingSelectionCount = remainingSelectionCount
                 
@@ -164,7 +169,11 @@ final class GiftsListView: UIView {
             }
             let isFirstTime = self.starsProducts == nil
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-            self.statusPromise.set(.single(PeerInfoStatusData(text: presentationData.strings.SharedMedia_GiftCount(state.count ?? 0), isActivity: true, key: .gifts)))
+            self.showsLocalTiles = state.filter.contains(.unique) && state.filter.contains(.displayed)
+                && !state.filter.contains(.peerColor) && !state.filter.contains(.onTonSale)
+            let localCount = self.showsLocalTiles ? self.localTiles.count : 0
+            let count = Int32(clamping: Int(state.count ?? 0) + localCount)
+            self.statusPromise.set(.single(PeerInfoStatusData(text: presentationData.strings.SharedMedia_GiftCount(count), isActivity: true, key: .gifts)))
             
             if self.isReordering {
                 var stateItems: [ProfileGiftsContext.State.StarGift] = state.gifts
@@ -201,8 +210,8 @@ final class GiftsListView: UIView {
                 self.pinnedReferences = Array(state.gifts.filter { $0.pinnedToTop }.compactMap { $0.reference })
             }
             
-            self.resultsAreEmpty = state.filter == .All && state.gifts.isEmpty && state.dataState != .loading
-            self.filteredResultsAreEmpty = state.filter != .All && state.filteredGifts.isEmpty
+            self.resultsAreEmpty = localCount == 0 && state.filter == .All && state.gifts.isEmpty && state.dataState != .loading
+            self.filteredResultsAreEmpty = localCount == 0 && state.filter != .All && state.filteredGifts.isEmpty
         
             if !self.didSetReady {
                 self.didSetReady = true
@@ -505,9 +514,12 @@ final class GiftsListView: UIView {
         self.topInset = topInset
         self.visibleBounds = visibleBounds
         
-        guard let starsProducts = self.starsProducts, let params = self.currentParams else {
+        guard let serverProducts = self.starsProducts, let params = self.currentParams else {
             return 0.0
         }
+        // Only the layout sees local gifts. Keep server indices for editing and paging.
+        let local = self.showsLocalTiles && !self.isReordering ? self.localTiles : []
+        let starsProducts = local.isEmpty ? serverProducts : local + serverProducts
         
         let optionSpacing: CGFloat = 10.0
         let itemsSideInset = params.sideInset + 16.0
@@ -537,7 +549,13 @@ final class GiftsListView: UIView {
                 case let .unique(gift):
                     info = "u_\(gift.id)"
                 }
-                let stableId = product.reference?.stringValue ?? "\(index)"
+                let localId: String?
+                if Int(index) < local.count, case let .unique(gift) = product.gift {
+                    localId = gift.slug
+                } else {
+                    localId = nil
+                }
+                let stableId = localId ?? product.reference?.stringValue ?? "\(index)"
                 let id = "\(stableId)_\(info)"
                 let itemId = AnyHashable(id)
                 validIds.append(itemId)
@@ -633,6 +651,10 @@ final class GiftsListView: UIView {
                             glassBackground: self.tintsColors,
                             action: { [weak self] in
                                 guard let self, !isAdded, let presentationData = self.currentParams?.presentationData else {
+                                    return
+                                }
+                                if let localId {
+                                    self.localViewer.open(localId, context: self.context, from: self.parentController)
                                     return
                                 }
                                 if self.canSelect {
@@ -787,7 +809,7 @@ final class GiftsListView: UIView {
                                     self.parentController?.push(controller)
                                 }
                             },
-                            contextAction: self.isReordering || self.canSelect ? nil : { [weak self] view, gesture in
+                            contextAction: localId != nil || self.isReordering || self.canSelect ? nil : { [weak self] view, gesture in
                                 guard let self else {
                                     return
                                 }

@@ -8,6 +8,7 @@ import TelegramStringFormatting
 import AccountContext
 import CoreList
 import ProfileModel
+import PeerInfoCommon
 import ProfileMotion
 
 /// The header's layout input: what `layOutPage` computed before its header steps (the band, the snapshot, the look) and
@@ -107,7 +108,10 @@ extension ProfilePageCore {
         }
         var balanceAmount: String?
         let balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
-        if profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano), let balance = snapshot.walletBalanceNano {
+        let localBalance = snapshot.isMyProfile && page.headerPeer?.id == context.account.peerId
+            ? ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value()).activeGram : nil
+        if let balance = localBalance ?? snapshot.walletBalanceNano,
+           localBalance != nil || profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano) {
             let amount = formatTonAmountText(balance, dateTimeFormat: dateTimeFormat, maxDecimalPositions: 2)
             balanceAmount = amount
             input.balancePillSize = ProfileHeaderPillView.measure(ProfileHeaderView.balanceContent(title: balanceTitle, amount: amount, decimalSeparator: dateTimeFormat.decimalSeparator, color: .white, iconColor: .white), style: ProfileHeaderPillView.balanceStyle)

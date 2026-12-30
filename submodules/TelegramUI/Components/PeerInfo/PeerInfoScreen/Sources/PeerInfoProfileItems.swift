@@ -187,17 +187,13 @@ func infoItems(
         } else {
             local = ExtremeLocalProfile()
         }
-        for row in local.displayRows(strings: presentationData.strings, includeGram: false) {
-            let localItem = PeerInfoScreenLabeledValueItem(
-                id: row.id, label: row.label, rightLabel: "EXTREME",
-                text: row.value, textColor: .accent,
-                action: { node, _ in row.present(from: node.view) },
+        let aliases = local.displayRows(strings: presentationData.strings)
+        for row in aliases where row.value.hasPrefix("+") {
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                id: row.id, label: row.label, text: row.value, textColor: .accent,
+                action: { _, _ in interaction.getController()?.push(row.screen(context: context)) },
                 requestLayout: { animated in interaction.requestLayout(animated) }
-            )
-            items[currentPeerInfoSection]!.append(localItem)
-        }
-        if local.hasShelf {
-            items[currentPeerInfoSection]!.append(ExtremeShelfItem(profile: local))
+            ))
         }
         if (!local.visible || local.numbers.isEmpty), let phone = user.phone {
             let formattedPhone = formatPhoneNumber(context: context, number: phone)
@@ -215,7 +211,10 @@ func infoItems(
                 interaction.requestLayout(animated)
             }))
         }
-        if (!local.visible || local.handles.isEmpty), let mainUsername = user.addressName {
+        let names = aliases.filter { $0.value.hasPrefix("@") }
+        if let item = localUsernameItem(names, strings: presentationData.strings, context: context, interaction: interaction) {
+            items[currentPeerInfoSection]!.append(item)
+        } else if let mainUsername = user.addressName {
             var additionalUsernames: String?
             let usernames = user.usernames.filter { $0.isActive && $0.username != mainUsername }
             if !usernames.isEmpty {

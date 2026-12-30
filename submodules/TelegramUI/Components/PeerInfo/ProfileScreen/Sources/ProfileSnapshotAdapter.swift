@@ -69,8 +69,8 @@ extension ProfileSnapshot {
         }
 
         var level: Int?
-        if isMyProfile, user.id == context.account.peerId, let custom = ExtremeLocalProfile.load(user.id.id._internalGetInt64Value()).activeLevel {
-            level = custom
+        if isMyProfile, user.id == context.account.peerId, let custom = ExtremeLocalProfile.load(user.id.id._internalGetInt64Value()).displayRating(base: cachedUserData?.starRating) {
+            level = Int(custom.level)
         } else if let starRating = cachedUserData?.starRating {
             level = Int(starRating.level)
         }

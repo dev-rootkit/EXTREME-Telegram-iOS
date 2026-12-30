@@ -612,7 +612,7 @@ final class ProfileScreenComponent: Component {
         }
         private let buttonsView: ProfileActionButtonsView
         private let infoCardView: ProfileInfoCardView
-        private lazy var extremeShelf = ExtremeShelfContent()
+        private lazy var localFields = LocalProfileFields()
         /// The cards after the info card (slice 4a): the actions, a bot's sections, the comments under them.
         private let sectionStackView = ProfileSectionStackView()
         /// A bot's custom rows' contents (switches, providers, the affiliate program), kept across layouts by row id.
@@ -1050,11 +1050,6 @@ final class ProfileScreenComponent: Component {
             }
 
             self.headerView.onLevelTap = { [weak self] in
-                if let self, self.snapshot?.isMyProfile == true, let context = self.component?.context,
-                   let row = ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value()).levelRow {
-                    row.present(from: self)
-                    return
-                }
                 self?.controller?.actionRouter.perform(.openLevelInfo, source: .none)
             }
             self.headerView.onBadgeTap = { [weak self] badgeView in
@@ -1075,6 +1070,10 @@ final class ProfileScreenComponent: Component {
                 self?.openRowMenu(id, extracted: extracted, gesture: gesture)
             }
             self.infoCardView.onIcon = { [weak self] id in
+                if let self, self.snapshot?.isMyProfile == true, id == self.localFields.usernameId {
+                    self.controller?.actionRouter.perform(.showQrCode, source: .none)
+                    return
+                }
                 guard let self, let action = self.infoInteractions[id]?.iconAction else {
                     return
                 }
@@ -1368,7 +1367,7 @@ final class ProfileScreenComponent: Component {
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
                 var displayRows = infoRows.map(\.row)
                 if snapshot.isMyProfile, component.data?.peer?.id == component.context.account.peerId {
-                    displayRows = self.extremeShelf.decorate(displayRows, context: component.context, strings: environment.strings)
+                    displayRows = self.localFields.decorate(displayRows, context: component.context, strings: environment.strings)
                     let visibleIDs = Set(displayRows.map(\.id))
                     infoInteractions = infoInteractions.filter { visibleIDs.contains($0.key) }
                 }
@@ -4046,7 +4045,9 @@ final class ProfileScreenComponent: Component {
 
         private func infoRowTapped(_ id: String, view: UIView) {
             if id.hasPrefix("extreme."), self.snapshot?.isMyProfile == true {
-                self.extremeShelf.open(id, from: view)
+                if let field = self.localFields.field(id: id), let component = self.component {
+                    self.controller?.actionEnvironment.push(field.screen(context: component.context))
+                }
                 return
             }
             guard let controller = self.controller, let interaction = self.infoInteractions[id] else {
@@ -4080,6 +4081,12 @@ final class ProfileScreenComponent: Component {
                 return
             }
             if isExtra, case let .mention(mention) = item {
+                if self.snapshot?.isMyProfile == true, id == self.localFields.usernameId {
+                    if case .tap = action, let field = self.localFields.field(mention: mention) {
+                        controller.actionEnvironment.push(field.screen(context: component.context))
+                    }
+                    return
+                }
                 var isLongTap = false
                 if case .longTap = action {
                     isLongTap = true

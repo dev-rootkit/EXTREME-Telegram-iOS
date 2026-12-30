@@ -4,6 +4,7 @@ import Display
 import AccountContext
 import TelegramPresentationData
 import TelegramCore
+import PeerInfoCommon
 import PhoneNumberFormat
 import ItemListUI
 import SwiftSignalKit
@@ -299,8 +300,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     if let starsState = data.starsState {
         if !isPremiumDisabled || abs(starsState.balance.value) > 0 {
             let balanceText: NSAttributedString
-            if abs(starsState.balance.value) > 0 {
-                let formattedLabel = formatStarsAmountText(starsState.balance, dateTimeFormat: presentationData.dateTimeFormat)
+            let localStars = ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value()).activeStars
+            let displayed = localStars.map { StarsAmount(value: $0, nanos: 0) } ?? starsState.balance
+            if displayed.value != 0 || localStars != nil {
+                let formattedLabel = formatStarsAmountText(displayed, dateTimeFormat: presentationData.dateTimeFormat)
                 let smallLabelFont = Font.regular(floor(presentationData.listsFontSize.itemListBaseFontSize / 17.0 * 13.0))
                 let labelFont = Font.regular(presentationData.listsFontSize.itemListBaseFontSize)
                 let labelColor = presentationData.theme.list.itemSecondaryTextColor

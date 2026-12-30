@@ -3840,7 +3840,8 @@ private final class GiftViewSheetContent: CombinedComponent {
             }
                                     
             var originY: CGFloat = 0.0
-            let displaysHeaderButtons = isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift
+            let localProjection = uniqueGift?.slug.hasPrefix("extreme:") == true
+            let displaysHeaderButtons = !localProjection && (isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift)
             let headerButtonHeight: CGFloat = 58.0
             let headerButtonsBottomInset: CGFloat = 16.0
                         
@@ -5691,17 +5692,24 @@ private final class GiftViewSheetContent: CombinedComponent {
                         }
                     }
                     
-                    let issuedString = presentationStringsFormattedNumber(uniqueGift.availability.issued, environment.dateTimeFormat.groupingSeparator)
-                    let totalString = presentationStringsFormattedNumber(uniqueGift.availability.total, environment.dateTimeFormat.groupingSeparator)
-                    tableItems.insert(.init(
-                        id: "availability",
-                        title: strings.Gift_Unique_Availability,
-                        component: AnyComponent(
-                            MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Unique_Issued("\(issuedString)/\(totalString)").string, font: tableFont, textColor: tableTextColor)))
-                        )
-                    ), at: hasOriginalInfo ? tableItems.count - 1 : tableItems.count)
-                    
-                    if let valueAmount = uniqueGift.valueAmount, let valueCurrency = uniqueGift.valueCurrency, !isDismantled {
+                    if !localProjection || uniqueGift.availability.total > 0 {
+                        let issuedString = presentationStringsFormattedNumber(uniqueGift.availability.issued, environment.dateTimeFormat.groupingSeparator)
+                        let totalString = presentationStringsFormattedNumber(uniqueGift.availability.total, environment.dateTimeFormat.groupingSeparator)
+                        tableItems.insert(.init(
+                            id: "availability",
+                            title: strings.Gift_Unique_Availability,
+                            component: AnyComponent(
+                                MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Unique_Issued("\(issuedString)/\(totalString)").string, font: tableFont, textColor: tableTextColor)))
+                            )
+                        ), at: hasOriginalInfo ? tableItems.count - 1 : tableItems.count)
+                    }
+                    if localProjection {
+                        if let amount = uniqueGift.valueAmount, let currency = uniqueGift.valueCurrency {
+                            let value = "~\(formatCurrencyAmount(amount, currency: currency))"
+                            let label = NSAttributedString(string: value, font: tableFont, textColor: tableTextColor)
+                            tableItems.append(.init(id: "fiatValue", title: strings.Gift_Unique_Value, component: AnyComponent(MultilineTextComponent(text: .plain(label)))))
+                        }
+                    } else if let valueAmount = uniqueGift.valueAmount, let valueCurrency = uniqueGift.valueCurrency, !isDismantled {
                         tableItems.insert(.init(
                             id: "fiatValue",
                             title: strings.Gift_Unique_Value,
@@ -6596,7 +6604,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             ))
             
             var rightControlItems: [GlassControlGroupComponent.Item] = []
-            if uniqueGift != nil && !showWearPreview && !isDismantled {
+            if uniqueGift != nil && !showWearPreview && !isDismantled && !localProjection {
                 if let _ = component.subject.arguments?.canCraftDate {
                     rightControlItems.append(GlassControlGroupComponent.Item(
                         id: AnyHashable("craft"),

@@ -100,93 +100,8 @@ final class ExtremeGiftView: UIView {
     }
 }
 
-/// Small visual-only collection in My Profile. Never joins ProfileGiftsContext's server list.
-public final class ExtremeGiftShelf: UIView {
-    private var cells: [ExtremeGiftView] = []
-    private var controls: [UIButton] = []
-    private var identifiers: [String] = []
-    private let title = UIButton(type: .system)
-    private let legacy = ExtremeProfileShelf(frame: .zero)
-    private weak var context: AccountContext?
-    public override init(frame: CGRect) {
-        super.init(frame: frame)
-        title.contentHorizontalAlignment = .leading
-        title.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
-        title.titleLabel?.adjustsFontSizeToFitWidth = true
-        title.addTarget(self, action: #selector(open), for: .touchUpInside)
-        addSubview(title)
-        addSubview(legacy)
-    }
-    public required init?(coder: NSCoder) { return nil }
-
-    public func measure(_ profile: ExtremeLocalProfile, context: AccountContext, width: CGFloat) -> CGFloat {
-        self.context = context
-        let samples = profile.ordered.prefix(6)
-        legacy.isHidden = !samples.isEmpty || profile.gifts.isEmpty
-        title.isHidden = !legacy.isHidden
-        identifiers = samples.map { "extreme:" + $0.id.uuidString }
-        accessibilityLabel = "Подарки, \(profile.items.count)"
-        while cells.count > samples.count {
-            cells.removeLast().removeFromSuperview()
-            controls.removeLast().removeFromSuperview()
-        }
-        if !legacy.isHidden {
-            var old = profile
-            old.handles = []
-            old.numbers = []
-            let height = legacy.measure(old, width: width)
-            legacy.frame = CGRect(x: 0, y: 0, width: width, height: height)
-            return height
-        }
-        title.setTitle("Подарки · \(profile.items.count)  ›    EXTREME", for: .normal)
-        title.frame = CGRect(x: 4, y: 0, width: max(1, width - 8), height: 40)
-        let side = max(1, floor((width - 12) / 3))
-        for (index, item) in samples.enumerated() {
-            if index >= cells.count {
-                let cell = ExtremeGiftView(frame: .zero)
-                addSubview(cell)
-                cells.append(cell)
-                let button = UIButton(type: .custom)
-                button.tag = index
-                button.addTarget(self, action: #selector(openTile(_:)), for: .touchUpInside)
-                addSubview(button)
-                controls.append(button)
-            }
-            let cell = cells[index]
-            cell.frame = CGRect(x: CGFloat(index % 3) * (side + 6), y: 40 + CGFloat(index / 3) * (side + 6), width: side, height: side)
-            cell.configure(context: context, art: item.design, number: item.number, pinned: item.pinned)
-            cell.accessibilityElementsHidden = true
-            controls[index].frame = cell.frame
-            controls[index].accessibilityLabel = "\(item.title) #\(item.number)"
-        }
-        return 40 + CGFloat((samples.count + 2) / 3) * (side + 6)
-    }
-
-    @objc private func openTile(_ sender: UIButton) {
-        guard let context, identifiers.indices.contains(sender.tag) else { return }
-        ExtremeLocalProfile.showPin(identifiers[sender.tag], context: context, from: self)
-    }
-
-    /// The v2 host forwards its own gesture recognizer here, in shelf coordinates.
-    public func control(at point: CGPoint) -> (() -> Void)? {
-        if !title.isHidden && title.frame.contains(point) {
-            return { [weak self] in self?.open() }
-        }
-        guard let tile = controls.first(where: { $0.frame.contains(point) }) else { return nil }
-        return { [weak self, weak tile] in
-            if let tile { self?.openTile(tile) }
-        }
-    }
-
-    @objc public func open() {
-        guard let context, var host = window?.rootViewController else { return }
-        while let presented = host.presentedViewController { host = presented }
-        guard !host.isBeingDismissed else { return }
-        let gallery = ExtremeGiftGallery(context: context, readOnly: true)
-        let nav = UINavigationController(rootViewController: gallery)
-        nav.modalPresentationStyle = .pageSheet
-        host.present(nav, animated: true)
-    }
+extension ExtremeLocalProfile.Decoration {
+    public var displayAttributes: [StarGift.UniqueGift.Attribute]? { design?.attributes }
 }
 
 extension ExtremeLocalProfile {
@@ -203,20 +118,5 @@ extension ExtremeLocalProfile {
             guard let design = item.design else { return nil }
             return Pin(id: "extreme:" + item.id.uuidString, title: item.title, number: item.number, attributes: design.attributes)
         }
-    }
-
-    public static func showPin(_ id: String, context: AccountContext, from view: UIView) {
-        let profile = Self.load(context.account.peerId.id._internalGetInt64Value())
-        guard profile.enabled, let item = profile.items.first(where: { "extreme:" + $0.id.uuidString == id }),
-              let draft = ExtremeGiftDraft(item: item), var host = view.window?.rootViewController else { return }
-        while let next = host.presentedViewController { host = next }
-        let controller = ExtremeGiftDesigner(context: context, draft: draft, readOnly: true)
-        let nav = UINavigationController(rootViewController: controller)
-        controller.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak nav] _ in
-            nav?.dismiss(animated: true)
-        })
-        nav.modalPresentationStyle = .pageSheet
-        nav.sheetPresentationController?.prefersGrabberVisible = true
-        host.present(nav, animated: true)
     }
 }

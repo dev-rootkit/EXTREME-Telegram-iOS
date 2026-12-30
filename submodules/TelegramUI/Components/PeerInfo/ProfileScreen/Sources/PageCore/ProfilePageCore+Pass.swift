@@ -8,6 +8,7 @@ import AccountContext
 import ComponentFlow
 import CoreList
 import ProfileModel
+import PeerInfoVisualMediaPaneNode
 import PeerInfoCommon
 import ProfileMotion
 
@@ -193,8 +194,8 @@ extension ProfilePageCore {
             orbits.isPageVisible = self.giftOrbitsVisible
             orbits.onTap = { [weak self] slug in
                 if slug.hasPrefix("extreme:") {
-                    if let self, let context = self.context, let source = self.giftOrbits?.frontContainer {
-                        ExtremeLocalProfile.showPin(slug, context: context, from: source)
+                    if let self, let context = self.context, let screen = self.controller as? ProfileScreen {
+                        screen.localGiftViewer.open(slug, context: context, from: screen)
                     }
                     return
                 }

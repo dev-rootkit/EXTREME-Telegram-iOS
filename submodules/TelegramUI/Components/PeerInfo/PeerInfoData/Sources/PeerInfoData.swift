@@ -1624,8 +1624,9 @@ public func peerInfoScreenData(
                 var availablePanes = availablePanes
                 if isMyProfile {
                     availablePanes?.insert(.stories, at: 0)
-                    if availablePanes != nil, profileGiftsContext != nil, let cachedData = peerView.cachedData as? CachedUserData {
-                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                    if availablePanes != nil, profileGiftsContext != nil, profileGiftsCollectionsContext != nil {
+                        let count = (peerView.cachedData as? CachedUserData)?.starGiftsCount ?? 0
+                        if count > 0 || LocalProfileGifts.hasItems(context: context, peerId: userPeerId) {
                             availablePanes?.insert(.gifts, at: 1)
                         }
                     }

@@ -86,7 +86,6 @@ private final class ExtremeVariants: ExtremeGiftGrid {
 final class ExtremeGiftDesigner: UITableViewController {
     private let context: AccountContext
     private let account: Int64
-    private let readOnly: Bool
     private var draft: ExtremeGiftDraft
     private let initial: ExtremeArtwork
     private var options: [ExtremeAttribute] = []
@@ -95,17 +94,14 @@ final class ExtremeGiftDesigner: UITableViewController {
     private var loading = false
     var onSave: (() -> Void)?
 
-    init(context: AccountContext, draft: ExtremeGiftDraft, readOnly: Bool) {
+    init(context: AccountContext, draft: ExtremeGiftDraft) {
         self.context = context
         self.account = context.account.peerId.id._internalGetInt64Value()
         self.draft = draft
         self.initial = draft.art
-        self.readOnly = readOnly
         super.init(style: .insetGrouped)
         navigationItem.backButtonDisplayMode = .minimal
-        if !readOnly {
-            navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .save, target: self, action: #selector(save))
-        }
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .save, target: self, action: #selector(save))
     }
     required init?(coder: NSCoder) { return nil }
     deinit { subscription.dispose() }
@@ -118,7 +114,7 @@ final class ExtremeGiftDesigner: UITableViewController {
         header.addSubview(preview)
         tableView.tableHeaderView = header
         updateDraft()
-        if !readOnly { fetchOptions() }
+        fetchOptions()
     }
 
     private func fetchOptions() {
@@ -154,7 +150,6 @@ final class ExtremeGiftDesigner: UITableViewController {
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int {
-        if readOnly { return 1 }
         return draft.existing ? 3 : 2
     }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -163,7 +158,7 @@ final class ExtremeGiftDesigner: UITableViewController {
         return 2
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 0 { return "EXTREME · Локальное оформление" }
+        if section == 0 { return "Локальное оформление" }
         if section == 1 && options.isEmpty && !loading { return "Варианты недоступны. Можно сохранить текущий вид или повторить загрузку." }
         return nil
     }
@@ -171,7 +166,7 @@ final class ExtremeGiftDesigner: UITableViewController {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         var config = cell.defaultContentConfiguration()
         if path.section == 0 {
-            var editable = !readOnly
+            var editable = true
             if let part = ExtremePart(rawValue: path.row) {
                 config.text = part.title
                 config.secondaryText = part.read(draft.art)?.extremeName ?? "Нет"
@@ -209,7 +204,6 @@ final class ExtremeGiftDesigner: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
         tableView.deselectRow(at: path, animated: true)
-        guard !readOnly else { return }
         if path.section == 0 {
             if let part = ExtremePart(rawValue: path.row) {
                 let values = variants(part)
@@ -248,11 +242,10 @@ final class ExtremeGiftDesigner: UITableViewController {
 
     @objc private func save() { persist(first: false) }
     private func persist(first: Bool) {
-        guard !readOnly else { return }
         var profile = ExtremeLocalProfile.load(account)
         do {
             let data = try JSONEncoder().encode(draft.art.attributes)
-            let item = ExtremeLocalProfile.Decoration(id: draft.id, giftId: draft.giftId, title: draft.title, number: draft.number, pinned: draft.pinned, artwork: data)
+            let item = ExtremeLocalProfile.Decoration(id: draft.id, giftId: draft.giftId, title: draft.title, number: draft.number, pinned: draft.pinned, artwork: data, sourceSlug: draft.sourceSlug)
             guard item.design != nil else { throw ExtremeLocalProfile.ChangeError.invalid }
             try profile.put(item)
             if first {
