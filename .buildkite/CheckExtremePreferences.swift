@@ -24,9 +24,10 @@ struct CheckExtremePreferences {
         profile.handles = ExtremeLocalProfile.parse("@iris, orbit", phones: false) ?? []
         precondition(profile.handles == ["@iris", "@orbit"])
         precondition(ExtremeLocalProfile.parse("a,A", phones: false) == nil)
-        precondition(ExtremeLocalProfile.parse("a,b,c,d", phones: false) == nil)
+        precondition(ExtremeLocalProfile.parse("a,b,c,d", phones: false) == ["@a", "@b", "@c", "@d"])
         precondition(ExtremeLocalProfile.parse("a,b,c,d,e,f,g,h,i,j", phones: false)?.count == 10)
         precondition(ExtremeLocalProfile.parse("a,b,c,d,e,f,g,h,i,j,k", phones: false) == nil)
+        precondition(ExtremeLocalProfile.parse("111,222,333", phones: true) == ["+111", "+222", "+333"])
         precondition(ExtremeLocalProfile.parse("111,222,333,444", phones: true) == nil)
         precondition(ExtremeLocalProfile.parse("a/b", phones: false) == nil)
         precondition(ExtremeLocalProfile.parse(" +888 111, 222 ", phones: true) == ["+888 111", "+222"])
