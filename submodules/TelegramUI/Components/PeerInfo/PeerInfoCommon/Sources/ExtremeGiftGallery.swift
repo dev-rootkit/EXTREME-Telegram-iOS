@@ -217,6 +217,10 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
     }
 
     private func select(_ draft: ExtremeGiftDraft) {
+        if navigationItem.prompt != nil {
+            lookup.set(nil)
+            finishLookup()
+        }
         let editor = ExtremeGiftDesigner(context: context, draft: draft, readOnly: readOnly)
         editor.onSave = { [weak self] in
             self?.tabs.selectedSegmentIndex = 0
@@ -236,17 +240,24 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
     private func loadGift(_ slug: String) {
         navigationItem.prompt = "Загружаем оформление…"
         navigationItem.rightBarButtonItem?.isEnabled = false
-        let signal = context.engine.payments.getUniqueStarGift(slug: slug) |> deliverOnMainQueue
+        let signal = context.engine.payments.getUniqueStarGift(slug: slug)
+        |> timeout(18.0, queue: .mainQueue(), alternate: .fail(.generic))
+        |> deliverOnMainQueue
         lookup.set(signal.start(next: { [weak self] gift in
             guard let self else { return }
             self.finishLookup()
             guard self.navigationController?.topViewController === self, self.viewIfLoaded?.window != nil else { return }
             guard let draft = ExtremeGiftDraft(unique: gift) else { self.extremeNotice("В подарке нет доступной модели."); return }
             self.select(draft)
-        }, error: { [weak self] _ in
+        }, error: { [weak self] error in
             guard let self else { return }
             self.finishLookup()
-            if self.navigationController?.topViewController === self { self.extremeNotice("Подарок не найден. Проверьте ссылку и подключение.") }
+            guard self.navigationController?.topViewController === self, self.viewIfLoaded?.window != nil else { return }
+            switch error {
+            case .alreadyBurned: self.extremeNotice("Telegram сообщает, что этот подарок уничтожен.")
+            case .invalidSlug: self.extremeNotice("Подарок не найден. Проверьте название и номер в ссылке.")
+            case .generic: self.extremeNotice("Не удалось загрузить подарок. Проверьте подключение и повторите попытку.")
+            }
         }))
     }
 

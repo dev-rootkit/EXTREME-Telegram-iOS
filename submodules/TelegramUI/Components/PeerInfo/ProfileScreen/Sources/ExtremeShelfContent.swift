@@ -12,6 +12,10 @@ final class ExtremeShelfContent: ProfileInfoRowCustomContent {
     private var fields: [ExtremeLocalProfile.DisplayRow] = []
 
     func open(_ id: String, from view: UIView) {
+        if id == "extreme.local.shelf" {
+            shelf.open()
+            return
+        }
         fields.first { $0.id == id }?.present(from: view)
     }
 
@@ -39,9 +43,13 @@ final class ExtremeShelfContent: ProfileInfoRowCustomContent {
         guard local.hasShelf else { return additional + result }
         let shelfRow = ProfileInfoCardView.Row(
             id: "extreme.local.shelf", label: "", value: NSAttributedString(string: ""),
-            accessibilityLabel: "EXTREME", custom: self
+            hasTap: !local.items.isEmpty, accessibilityLabel: "Подарки · EXTREME", custom: self
         )
         return additional + [shelfRow] + result
+    }
+
+    override func control(at point: CGPoint) -> (() -> Void)? {
+        return self.shelf.control(at: self.shelf.convert(point, from: self.view))
     }
 
     override var accessibilityValue: String? { self.shelf.accessibilityLabel }

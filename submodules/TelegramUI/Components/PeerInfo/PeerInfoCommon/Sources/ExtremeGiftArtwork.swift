@@ -103,6 +103,8 @@ final class ExtremeGiftView: UIView {
 /// Small visual-only collection in My Profile. Never joins ProfileGiftsContext's server list.
 public final class ExtremeGiftShelf: UIView {
     private var cells: [ExtremeGiftView] = []
+    private var controls: [UIButton] = []
+    private var identifiers: [String] = []
     private let title = UIButton(type: .system)
     private let legacy = ExtremeProfileShelf(frame: .zero)
     private weak var context: AccountContext?
@@ -122,7 +124,12 @@ public final class ExtremeGiftShelf: UIView {
         let samples = profile.ordered.prefix(6)
         legacy.isHidden = !samples.isEmpty || profile.gifts.isEmpty
         title.isHidden = !legacy.isHidden
-        while cells.count > samples.count { cells.removeLast().removeFromSuperview() }
+        identifiers = samples.map { "extreme:" + $0.id.uuidString }
+        accessibilityLabel = "Подарки, \(profile.items.count)"
+        while cells.count > samples.count {
+            cells.removeLast().removeFromSuperview()
+            controls.removeLast().removeFromSuperview()
+        }
         if !legacy.isHidden {
             var old = profile
             old.handles = []
@@ -139,17 +146,39 @@ public final class ExtremeGiftShelf: UIView {
                 let cell = ExtremeGiftView(frame: .zero)
                 addSubview(cell)
                 cells.append(cell)
+                let button = UIButton(type: .custom)
+                button.tag = index
+                button.addTarget(self, action: #selector(openTile(_:)), for: .touchUpInside)
+                addSubview(button)
+                controls.append(button)
             }
             let cell = cells[index]
             cell.frame = CGRect(x: CGFloat(index % 3) * (side + 6), y: 40 + CGFloat(index / 3) * (side + 6), width: side, height: side)
             cell.configure(context: context, art: item.design, number: item.number, pinned: item.pinned)
-            cell.isAccessibilityElement = true
-            cell.accessibilityLabel = "\(item.title) #\(item.number)"
+            cell.accessibilityElementsHidden = true
+            controls[index].frame = cell.frame
+            controls[index].accessibilityLabel = "\(item.title) #\(item.number)"
         }
         return 40 + CGFloat((samples.count + 2) / 3) * (side + 6)
     }
 
-    @objc private func open() {
+    @objc private func openTile(_ sender: UIButton) {
+        guard let context, identifiers.indices.contains(sender.tag) else { return }
+        ExtremeLocalProfile.showPin(identifiers[sender.tag], context: context, from: self)
+    }
+
+    /// The v2 host forwards its own gesture recognizer here, in shelf coordinates.
+    public func control(at point: CGPoint) -> (() -> Void)? {
+        if !title.isHidden && title.frame.contains(point) {
+            return { [weak self] in self?.open() }
+        }
+        guard let tile = controls.first(where: { $0.frame.contains(point) }) else { return nil }
+        return { [weak self, weak tile] in
+            if let tile { self?.openTile(tile) }
+        }
+    }
+
+    @objc public func open() {
         guard let context, var host = window?.rootViewController else { return }
         while let presented = host.presentedViewController { host = presented }
         guard !host.isBeingDismissed else { return }

@@ -124,7 +124,9 @@ final class ExtremeGiftDesigner: UITableViewController {
     private func fetchOptions() {
         loading = true
         tableView.reloadData()
-        let signal = context.engine.payments.getStarGiftUpgradeAttributes(giftId: draft.giftId) |> deliverOnMainQueue
+        let signal = context.engine.payments.getStarGiftUpgradeAttributes(giftId: draft.giftId)
+        |> timeout(18.0, queue: .mainQueue(), alternate: .single(nil))
+        |> deliverOnMainQueue
         subscription.set(signal.start(next: { [weak self] value in
             guard let self else { return }
             self.loading = false
