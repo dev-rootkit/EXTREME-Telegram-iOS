@@ -20,7 +20,7 @@ public final class ExtremeDemoCards: UIView {
     private let subtitle = UILabel()
     private let properties = [UILabel(), UILabel(), UILabel()]
     private let previous = UIButton(type: .system)
-    private let next = UIButton(type: .system)
+    private let nextButton = UIButton(type: .system)
     private let close = UIButton(type: .system)
     private let action = UIButton(type: .system)
 
@@ -47,7 +47,7 @@ public final class ExtremeDemoCards: UIView {
         titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
         subtitle.font = .systemFont(ofSize: 14)
         subtitle.textColor = .white.withAlphaComponent(0.8)
-        for button in [previous, next, close, action] {
+        for button in [previous, nextButton, close, action] {
             button.tintColor = .white
             addSubview(button)
         }
@@ -56,10 +56,10 @@ public final class ExtremeDemoCards: UIView {
         close.addTarget(self, action: #selector(collapse), for: .touchUpInside)
         previous.setImage(UIImage(systemName: "chevron.left"), for: .normal)
         previous.accessibilityLabel = "Новее"
-        next.setImage(UIImage(systemName: "chevron.right"), for: .normal)
-        next.accessibilityLabel = "Старее"
+        nextButton.setImage(UIImage(systemName: "chevron.right"), for: .normal)
+        nextButton.accessibilityLabel = "Старее"
         previous.addTarget(self, action: #selector(newer), for: .touchUpInside)
-        next.addTarget(self, action: #selector(older), for: .touchUpInside)
+        nextButton.addTarget(self, action: #selector(older), for: .touchUpInside)
         action.layer.cornerRadius = 18
         action.backgroundColor = .white.withAlphaComponent(0.14)
         action.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -92,7 +92,7 @@ public final class ExtremeDemoCards: UIView {
         let page = cards.count > 1 ? "  \(index + 1)/\(cards.count)" : ""
         badge.text = (own ? "Демо · Только здесь" : "Демо · Без отправки") + page
         previous.isHidden = index == 0
-        next.isHidden = index + 1 == cards.count
+        nextButton.isHidden = index + 1 == cards.count
         diamond.isHidden = card.gift != nil
         art.isHidden = card.gift == nil
         var rows: [(String, String)] = []
@@ -148,7 +148,7 @@ public final class ExtremeDemoCards: UIView {
         art.frame = CGRect(x: (w - side) / 2, y: 32, width: side, height: side)
         diamond.frame = art.frame.insetBy(dx: 14, dy: 14)
         previous.frame = CGRect(x: 0, y: 34, width: 46, height: side)
-        next.frame = CGRect(x: w - 46, y: 34, width: 46, height: side)
+        nextButton.frame = CGRect(x: w - 46, y: 34, width: 46, height: side)
         titleLabel.frame = CGRect(x: 10, y: h - 157, width: w - 20, height: 22)
         subtitle.frame = CGRect(x: 10, y: h - 135, width: w - 20, height: 19)
         for (i, label) in properties.enumerated() {
