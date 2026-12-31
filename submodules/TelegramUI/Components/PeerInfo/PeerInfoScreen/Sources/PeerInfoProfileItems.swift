@@ -191,7 +191,7 @@ func infoItems(
         for row in aliases where row.value.hasPrefix("+") {
             items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
                 id: row.id, label: row.label, text: row.value, textColor: .accent,
-                action: { _, _ in interaction.getController()?.push(row.screen(context: context)) },
+                action: { _, _ in interaction.getController()?.push(row.screen(context: context, peer: .user(user))) },
                 requestLayout: { animated in interaction.requestLayout(animated) }
             ))
         }
@@ -212,7 +212,7 @@ func infoItems(
             }))
         }
         let names = aliases.filter { $0.value.hasPrefix("@") }
-        if let item = localUsernameItem(names, strings: presentationData.strings, context: context, interaction: interaction) {
+        if let item = localUsernameItem(names, peer: .user(user), strings: presentationData.strings, context: context, interaction: interaction) {
             items[currentPeerInfoSection]!.append(item)
         } else if let mainUsername = user.addressName {
             var additionalUsernames: String?

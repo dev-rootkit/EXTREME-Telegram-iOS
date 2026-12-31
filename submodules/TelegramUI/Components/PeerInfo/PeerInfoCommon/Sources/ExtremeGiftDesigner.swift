@@ -114,7 +114,7 @@ final class ExtremeGiftDesigner: UITableViewController {
         header.addSubview(preview)
         tableView.tableHeaderView = header
         updateDraft()
-        fetchOptions()
+        if draft.ordinaryPrice == nil { fetchOptions() }
     }
 
     private func fetchOptions() {
@@ -144,8 +144,8 @@ final class ExtremeGiftDesigner: UITableViewController {
     }
 
     private func updateDraft() {
-        title = "\(draft.title) #\(draft.number)"
-        preview.configure(context: context, art: draft.art, number: draft.number, pinned: draft.pinned, animated: true)
+        title = draft.ordinaryPrice == nil ? "\(draft.title) #\(draft.number)" : draft.title
+        preview.configure(context: context, art: draft.art, number: draft.ordinaryPrice == nil ? draft.number : nil, pinned: draft.pinned, animated: true)
         tableView.reloadData()
     }
 
@@ -153,19 +153,27 @@ final class ExtremeGiftDesigner: UITableViewController {
         return draft.existing ? 3 : 2
     }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        if section == 0 { return 4 }
-        if section == 1 { return options.isEmpty ? 2 : 1 }
-        return 2
+        if section == 0 { return draft.ordinaryPrice == nil ? 5 : 2 }
+        if section == 1 { return draft.ordinaryPrice == nil && options.isEmpty ? 2 : 1 }
+        return 1
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 0 { return "Локальное оформление" }
+        if draft.ordinaryPrice != nil { return nil }
         if section == 1 && options.isEmpty && !loading { return "Варианты недоступны. Можно сохранить текущий вид или повторить загрузку." }
         return nil
     }
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         var config = cell.defaultContentConfiguration()
-        if path.section == 0 {
+        if path.section == 0 && path.row == (draft.ordinaryPrice == nil ? 4 : 1) {
+            config.text = "Дата получения"
+            config.secondaryText = DateFormatter.localizedString(from: Date(timeIntervalSince1970: TimeInterval(draft.receivedAt)), dateStyle: .medium, timeStyle: .short)
+            cell.accessoryType = .disclosureIndicator
+        } else if path.section == 0 && draft.ordinaryPrice != nil {
+            config.text = "Название"
+            config.secondaryText = draft.title
+            cell.accessoryType = .disclosureIndicator
+        } else if path.section == 0 {
             var editable = true
             if let part = ExtremePart(rawValue: path.row) {
                 config.text = part.title
@@ -190,8 +198,8 @@ final class ExtremeGiftDesigner: UITableViewController {
                 config.textProperties.color = loading ? .secondaryLabel : view.tintColor
             }
         } else {
-            config.text = path.row == 0 ? "Переместить в начало" : "Убрать с витрины"
-            config.textProperties.color = path.row == 0 ? view.tintColor : .systemRed
+            config.text = "Убрать с витрины"
+            config.textProperties.color = .systemRed
         }
         cell.contentConfiguration = config
         return cell
@@ -199,12 +207,25 @@ final class ExtremeGiftDesigner: UITableViewController {
 
     @objc private func togglePin(_ control: UISwitch) {
         draft.pinned = control.isOn
-        preview.configure(context: context, art: draft.art, number: draft.number, pinned: draft.pinned)
+        preview.configure(context: context, art: draft.art, number: draft.ordinaryPrice == nil ? draft.number : nil, pinned: draft.pinned)
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
         tableView.deselectRow(at: path, animated: true)
-        if path.section == 0 {
+        if path.section == 0 && path.row == (draft.ordinaryPrice == nil ? 4 : 1) {
+            let picker = ExtremeDatePicker(kind: draft.ordinaryPrice == nil ? .collectible : .gift, current: draft.receivedAt) { [weak self] value in
+                self?.draft.receivedAt = value
+                self?.updateDraft()
+            }
+            navigationController?.pushViewController(picker, animated: true)
+        } else if path.section == 0 && draft.ordinaryPrice != nil {
+            extremeInput("Название", help: "До 64 символов", initial: draft.title, keyboard: .default) { [weak self] text in
+                let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard (1...64).contains(name.count) else { self?.extremeNotice("Проверьте название."); return }
+                self?.draft.title = name
+                self?.updateDraft()
+            }
+        } else if path.section == 0 {
             if let part = ExtremePart(rawValue: path.row) {
                 let values = variants(part)
                 guard values.count > 1 else { return }
@@ -224,15 +245,13 @@ final class ExtremeGiftDesigner: UITableViewController {
             }
         } else if path.section == 1 {
             if path.row == 1 && !loading { fetchOptions() }
-        } else if path.row == 0 {
-            persist(first: true)
         } else {
             let alert = UIAlertController(title: "Убрать подарок с витрины?", message: title, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
             alert.addAction(UIAlertAction(title: "Убрать", style: .destructive, handler: { [weak self] _ in
                 guard let self else { return }
                 var profile = ExtremeLocalProfile.load(self.account)
-                profile.collection = profile.items.filter { $0.id != self.draft.id }
+                profile.removeDecoration(self.draft.id)
                 profile.save(self.account)
                 self.navigationController?.popViewController(animated: true)
             }))
@@ -240,17 +259,13 @@ final class ExtremeGiftDesigner: UITableViewController {
         }
     }
 
-    @objc private func save() { persist(first: false) }
-    private func persist(first: Bool) {
+    @objc private func save() {
         var profile = ExtremeLocalProfile.load(account)
         do {
             let data = try JSONEncoder().encode(draft.art.attributes)
-            let item = ExtremeLocalProfile.Decoration(id: draft.id, giftId: draft.giftId, title: draft.title, number: draft.number, pinned: draft.pinned, artwork: data, sourceSlug: draft.sourceSlug)
+            let item = ExtremeLocalProfile.Decoration(id: draft.id, giftId: draft.giftId, title: draft.title, number: draft.number, pinned: draft.pinned, artwork: data, sourceSlug: draft.sourceSlug, receivedAt: draft.receivedAt, ordinaryPrice: draft.ordinaryPrice)
             guard item.design != nil else { throw ExtremeLocalProfile.ChangeError.invalid }
             try profile.put(item)
-            if first {
-                profile.collection = [item] + profile.items.filter { $0.id != item.id }
-            }
             profile.save(account)
             onSave?()
             navigationController?.popViewController(animated: true)

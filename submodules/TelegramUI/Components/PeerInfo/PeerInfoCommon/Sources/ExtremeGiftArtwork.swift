@@ -105,6 +105,12 @@ extension ExtremeLocalProfile.Decoration {
 }
 
 extension ExtremeLocalProfile {
+    public var wornFileId: Int64? {
+        guard enabled, let wornId, let item = items.first(where: { $0.id == wornId }),
+              let design = item.design, case let .model(_, file, _, _) = design.model else { return nil }
+        return file.fileId.id
+    }
+
     public struct Pin {
         public let id: String
         public let title: String
@@ -114,7 +120,7 @@ extension ExtremeLocalProfile {
 
     public var pins: [Pin] {
         guard enabled else { return [] }
-        return items.filter { $0.pinned }.prefix(Self.maxPins).compactMap { item -> Pin? in
+        return ordered.filter { $0.pinned && $0.regularPrice == nil }.prefix(Self.maxPins).compactMap { item -> Pin? in
             guard let design = item.design else { return nil }
             return Pin(id: "extreme:" + item.id.uuidString, title: item.title, number: item.number, attributes: design.attributes)
         }

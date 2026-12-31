@@ -35,11 +35,11 @@ public final class ExtremeProfileEditor: UITableViewController {
     private var profile: ExtremeLocalProfile
     private let colors: (UINavigationController, Int64) -> Void
     private enum Field: Int {
-        case enabled, link, gifts, addName, anonymous, names, phone, level, progress, stars, gram
+        case link, gifts, addName, anonymous, names, phone, level, progress, stars, gram
         case gradients, particles, glow, motion, colors, reset
     }
     private let sections: [[Field]] = [
-        [.enabled], [.link, .gifts], [.addName, .anonymous, .names, .phone], [.level, .progress, .stars, .gram],
+        [.link, .gifts], [.addName, .anonymous, .names, .phone], [.level, .progress, .stars, .gram],
         [.gradients, .particles, .glow, .motion, .colors], [.reset]
     ]
 
@@ -66,11 +66,10 @@ public final class ExtremeProfileEditor: UITableViewController {
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].count }
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
-        case 0: return "Изменения видны только на этом устройстве в Настройки → Мой профиль. Другие люди видят настоящий профиль."
-        case 1: return "Вставьте ссылку t.me/nft/… или выберите модель из каталога Telegram."
-        case 2: return "Первое имя будет основным. Очистите поле, чтобы вернуть данные Telegram."
-        case 4: return "Эффекты фона чата. При экономии заряда и уменьшении движения анимация останавливается."
-        case 3: return "Подарки, уровень и номера служат оформлением. Покупки, передача и изменение рейтинга не выполняются."
+        case 0: return "Подарки видны только на этом устройстве. Закреплённые идут первыми, затем по дате от старых к новым."
+        case 1: return "Первое имя будет основным. Очистите поле, чтобы вернуть данные Telegram."
+        case 2: return "Демонстрационные балансы не меняют реальные средства."
+        case 3: return "При экономии заряда и уменьшении движения анимация останавливается."
         default: return nil
         }
     }
@@ -82,14 +81,6 @@ public final class ExtremeProfileEditor: UITableViewController {
         let symbol: String
         cell.accessoryType = .disclosureIndicator
         switch field {
-        case .enabled:
-            symbol = "eye"
-            config.text = "Локальное оформление"
-            let control = UISwitch()
-            control.isOn = profile.enabled
-            control.addTarget(self, action: #selector(toggle(_:)), for: .valueChanged)
-            cell.accessoryView = control
-            cell.selectionStyle = .none
         case .link:
             symbol = "link"
             config.text = "Добавить подарок по ссылке"
@@ -100,15 +91,15 @@ public final class ExtremeProfileEditor: UITableViewController {
         case .progress:
             symbol = "chart.bar.fill"
             config.text = "Прогресс уровня"
-            config.secondaryText = profile.progress ?? "Как в Telegram"
+            config.secondaryText = profile.progress
         case .stars:
             symbol = "star.fill"
             config.text = "Баланс Stars"
-            config.secondaryText = profile.stars ?? "Как в Telegram"
+            config.secondaryText = profile.stars
         case .gram:
             symbol = "creditcard.fill"
             config.text = "Карта GRAM"
-            config.secondaryText = profile.gram ?? "Как в Telegram"
+            config.secondaryText = profile.gram
         case .gradients, .particles, .glow, .motion:
             let control = UISwitch()
             switch field {
@@ -140,11 +131,11 @@ public final class ExtremeProfileEditor: UITableViewController {
         case .names:
             symbol = "at"
             config.text = "Юзернеймы"
-            config.secondaryText = profile.handles.isEmpty ? "Как в Telegram" : profile.handles.joined(separator: ", ")
+            config.secondaryText = profile.handles.isEmpty ? nil : profile.handles.joined(separator: ", ")
         case .phone:
             symbol = "phone"
             config.text = "Номера"
-            config.secondaryText = profile.numbers.isEmpty ? "Как в Telegram" : profile.numbers.joined(separator: ", ")
+            config.secondaryText = profile.numbers.isEmpty ? nil : profile.numbers.joined(separator: ", ")
         case .anonymous:
             symbol = "number"
             config.text = "Добавить номер и стоимость"
@@ -152,7 +143,7 @@ public final class ExtremeProfileEditor: UITableViewController {
         case .level:
             symbol = "star.circle"
             config.text = "Уровень профиля"
-            config.secondaryText = profile.level.map { String($0) } ?? "Как в Telegram"
+            config.secondaryText = profile.level.map { String($0) }
         case .gifts:
             symbol = "gift"
             config.text = "Подарки"
@@ -170,16 +161,10 @@ public final class ExtremeProfileEditor: UITableViewController {
         return cell
     }
 
-    @objc private func toggle(_ control: UISwitch) {
-        profile.enabled = control.isOn
-        profile.save(account)
-    }
-
     public override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
         tableView.deselectRow(at: path, animated: true)
         let field = sections[path.section][path.row]
         switch field {
-        case .enabled: return
         case .link, .gifts:
             let gallery = ExtremeGiftGallery(context: context)
             gallery.promptOnOpen = field == .link
@@ -204,7 +189,8 @@ public final class ExtremeProfileEditor: UITableViewController {
                 if names { updated.handles = values } else { updated.numbers = values }
                 updated.removeUnusedPrices()
                 if !value.isEmpty { updated.enabled = true }
-                self.apply(updated)
+                let added = values.map(ExtremeLocalProfile.priceKey).filter { updated.aliasDates?[$0] == nil }
+                self.chooseDates(added[...], updated: updated)
             }
         case .reset:
             let alert = UIAlertController(title: "Удалить локальное оформление?", message: "Это очистит витрину, номера, имена и уровень только в EXTREME.", preferredStyle: .alert)
@@ -296,10 +282,23 @@ public final class ExtremeProfileEditor: UITableViewController {
                 prices[key] = price.isEmpty ? nil : price
                 updated.prices = prices
                 updated.enabled = true
-                self.apply(updated)
+                self.chooseDates([key][...], updated: updated)
             }
         }))
         present(prompt, animated: true)
+    }
+
+    private func chooseDates(_ keys: ArraySlice<String>, updated: ExtremeLocalProfile) {
+        guard let key = keys.first else { apply(updated); return }
+        let picker = ExtremeDatePicker(kind: .alias, current: updated.aliasDates?[key]) { [weak self] date in
+            guard let self, self.navigationController?.topViewController === self else { return }
+            var value = updated
+            var dates = value.aliasDates ?? [:]
+            dates[key] = date
+            value.aliasDates = dates
+            self.chooseDates(keys.dropFirst(), updated: value)
+        }
+        navigationController?.pushViewController(picker, animated: true)
     }
 
     private func apply(_ value: ExtremeLocalProfile) {

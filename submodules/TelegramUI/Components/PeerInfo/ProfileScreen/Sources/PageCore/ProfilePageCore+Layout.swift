@@ -107,9 +107,9 @@ extension ProfilePageCore {
             input.statusBadgeSize = ProfileHeaderPillView.measure(ProfileHeaderView.statusBadgeText(title, color: .white), style: ProfileHeaderPillView.statusBadgeStyle)
         }
         var balanceAmount: String?
-        let balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
         let localBalance = snapshot.isMyProfile && page.headerPeer?.id == context.account.peerId
             ? ExtremeLocalProfile.load(context.account.peerId.id._internalGetInt64Value()).activeGram : nil
+        let balanceTitle = localBalance == nil ? strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines) : "Демо"
         if let balance = localBalance ?? snapshot.walletBalanceNano,
            localBalance != nil || profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano) {
             let amount = formatTonAmountText(balance, dateTimeFormat: dateTimeFormat, maxDecimalPositions: 2)

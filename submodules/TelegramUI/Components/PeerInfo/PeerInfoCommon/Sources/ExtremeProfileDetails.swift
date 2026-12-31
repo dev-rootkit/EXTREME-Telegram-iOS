@@ -11,9 +11,10 @@ extension ExtremeLocalProfile {
         public let label: String
         public let value: String
         let price: Int64?
+        let date: Int32?
 
-        public func screen(context: AccountContext) -> ViewController {
-            return CollectibleItemInfoScreen(context: context, localValue: value, price: price)
+        public func screen(context: AccountContext, peer: EnginePeer?) -> ViewController {
+            return CollectibleItemInfoScreen(context: context, localValue: value, price: price, date: date, peer: peer)
         }
     }
 
@@ -38,7 +39,7 @@ extension ExtremeLocalProfile {
             let phone = value.hasPrefix("+")
             let label = phone ? (value.hasPrefix("+888") ? strings.UserInfo_AnonymousNumberLabel : strings.ContactInfo_PhoneLabelMobile) : strings.Profile_Username
             let price = (prices?[Self.priceKey(value)]).flatMap(Self.nano)
-            result.append(DisplayRow(id: "extreme.alias.\(index)", label: label, value: value, price: price))
+            result.append(DisplayRow(id: "extreme.alias.\(index)", label: label, value: value, price: price, date: aliasDates?[Self.priceKey(value)]))
         }
         return result
     }

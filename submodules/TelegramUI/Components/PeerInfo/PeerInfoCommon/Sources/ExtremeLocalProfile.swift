@@ -39,6 +39,8 @@ public struct ExtremeLocalProfile: Codable, Equatable {
     public var gram: String?
     public var stars: String?
     public var prices: [String: String]?
+    public var aliasDates: [String: Int32]?
+    public var wornId: UUID?
     public var gradients: Bool?
     public var particles: Bool?
     public var glow: Bool?
@@ -77,6 +79,7 @@ public struct ExtremeLocalProfile: Codable, Equatable {
     mutating func removeUnusedPrices() {
         let keys = Set((handles + numbers).map(Self.priceKey))
         prices = prices?.filter { keys.contains($0.key) }
+        aliasDates = aliasDates?.filter { keys.contains($0.key) }
     }
 
     public var collection: [Decoration]?
@@ -90,8 +93,18 @@ public struct ExtremeLocalProfile: Codable, Equatable {
         // Model, backdrop and pattern only. No owner, reference, message or payment data.
         let artwork: Data
         var sourceSlug: String? = nil
+        public var receivedAt: Int32? = nil
+        public var ordinaryPrice: Int64? = nil
+
+        public var regularPrice: Int64? {
+            if let ordinaryPrice { return ordinaryPrice }
+            // Older versions only recorded the catalogue price in the fallback title.
+            guard sourceSlug == nil, title.hasPrefix("Gift "), title.hasSuffix(" ★") else { return nil }
+            return Int64(title.dropFirst(5).dropLast(2))
+        }
 
         public var lookupSlug: String? {
+            guard regularPrice == nil else { return nil }
             // Build 10 saved only the display name.
             let fallback = title.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
             guard let slug = ExtremeLocalProfile.slug(sourceSlug ?? "\(fallback)-\(number)"),
@@ -111,7 +124,12 @@ public struct ExtremeLocalProfile: Codable, Equatable {
 
     public var items: [Decoration] { collection ?? [] }
     public var ordered: [Decoration] {
-        items.filter { $0.pinned } + items.filter { !$0.pinned }
+        items.enumerated().sorted { a, b in
+            if a.element.pinned != b.element.pinned { return a.element.pinned }
+            let left = a.element.receivedAt ?? 0
+            let right = b.element.receivedAt ?? 0
+            return left == right ? a.offset < b.offset : left < right
+        }.map { $0.element }
     }
 
     enum ChangeError: Error { case full, duplicate, pins, invalid }
@@ -126,13 +144,48 @@ public struct ExtremeLocalProfile: Codable, Equatable {
             guard values.count < Self.maxItems else { throw ChangeError.full }
             values.append(item)
         }
-        guard !values.contains(where: { $0.id != item.id && $0.giftId == item.giftId && $0.number == item.number }) else {
+        guard item.regularPrice != nil || !values.contains(where: {
+            $0.regularPrice == nil && $0.id != item.id && $0.giftId == item.giftId && $0.number == item.number
+        }) else {
             throw ChangeError.duplicate
         }
         guard values.filter({ $0.pinned }).count <= Self.maxPins else { throw ChangeError.pins }
         guard values.reduce(0, { $0 + $1.artwork.count }) <= 512 * 1024 else { throw ChangeError.full }
         collection = values
         enabled = true
+    }
+
+    public mutating func removeDecoration(_ id: UUID) {
+        collection = items.filter { $0.id != id }
+        if wornId == id { wornId = nil }
+    }
+
+    public mutating func togglePin(_ id: UUID) throws {
+        guard var item = items.first(where: { $0.id == id }) else { throw ChangeError.invalid }
+        item.pinned.toggle()
+        try put(item)
+    }
+
+    enum DemoCost { case stars(Int64), gram(Int64) }
+    enum DemoError: Error { case insufficient }
+
+    // Only alter the local copy. No payment references or requests are created.
+    mutating func addPreview(_ item: Decoration, cost: DemoCost) throws {
+        guard !items.contains(where: { $0.id == item.id }) else { throw ChangeError.duplicate }
+        var copy = self
+        switch cost {
+        case let .stars(amount):
+            guard amount > 0, let balance = activeStars, balance >= amount else { throw DemoError.insufficient }
+            copy.stars = String(balance - amount)
+        case let .gram(amount):
+            guard amount > 0, let balance = activeGram, balance >= amount else { throw DemoError.insufficient }
+            let left = balance - amount
+            var fraction = String(String(1_000_000_000 + left % 1_000_000_000).dropFirst())
+            while fraction.last == "0" { fraction.removeLast() }
+            copy.gram = String(left / 1_000_000_000) + (fraction.isEmpty ? "" : "." + fraction)
+        }
+        try copy.put(item)
+        self = copy
     }
 
     static func slug(_ input: String) -> String? {

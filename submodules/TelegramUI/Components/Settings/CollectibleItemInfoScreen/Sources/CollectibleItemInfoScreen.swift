@@ -167,8 +167,48 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
         
         private var component: CollectibleItemInfoScreenContentComponent?
         private var environment: EnvironmentType?
+        private let detailLookup = MetaDisposable()
+
+        deinit {
+            detailLookup.dispose()
+        }
+
+        private func showPublicDetails(_ value: String) {
+            guard let component = self.component, let environment = self.environment else { return }
+            let subject: CollectibleItemInfoScreenSubject
+            if value.hasPrefix("@") {
+                subject = .username(String(value.dropFirst()))
+            } else {
+                subject = .phoneNumber(value.filter { $0.isNumber })
+            }
+            let context = component.context
+            let signal = CollectibleItemInfoScreen.initialData(context: context, peerId: context.account.peerId, subject: subject)
+            |> take(1)
+            |> timeout(8.0, queue: .mainQueue(), alternate: .single(nil))
+            |> deliverOnMainQueue
+            detailLookup.set(signal.start(next: { [weak self] result in
+                guard let self, self.window != nil, let controller = self.environment?.controller() else { return }
+                let message: String
+                if let info = (result as? CollectibleItemInfoScreen.InitialData)?.collectibleItemInfo {
+                    let date = stringForDate(timestamp: info.purchaseDate, strings: environment.strings)
+                    let amount = formatTonAmountText(info.cryptoCurrencyAmount, dateTimeFormat: environment.dateTimeFormat)
+                    let fiat = formatTonUsdValue(info.currencyAmount, divide: false, rate: 0.01, dateTimeFormat: environment.dateTimeFormat)
+                    message = "\(value)\n\(date) · \(amount) TON (\(fiat))"
+                } else {
+                    message = "Telegram не вернул данные для этого предмета."
+                }
+                let alert = UIAlertController(title: "Fragment · данные Telegram", message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: environment.strings.Common_OK, style: .cancel))
+                controller.present(alert, animated: true)
+            }))
+        }
+
         
         private var currencySymbolIcon: UIImage?
+        @objc private func returnToProfile() {
+            self.component?.dismiss()
+        }
+
         
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -211,7 +251,9 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
             switch component.initialData.subject {
             case let .local(value, _):
                 iconAnimationName = value.hasPrefix("@") ? "anim_collectible_username" : "anim_collectible_generic"
-                primaryTitle = environment.strings.Common_OK
+                if !value.hasPrefix("@") && !value.hasPrefix("+888") {
+                    primaryTitle = environment.strings.Common_OK
+                }
             case .username:
                 iconAnimationName = "anim_collectible_username"
             case .phoneNumber:
@@ -244,10 +286,15 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
                 for range in title.ranges {
                     titleText.addAttribute(.foregroundColor, value: environment.theme.list.itemAccentColor, range: range.range)
                 }
+                var details = ["Демо"]
+                if let date = component.initialData.localDate {
+                    details.append(stringForDate(timestamp: date, strings: environment.strings))
+                }
                 if let price {
                     let amount = formatTonAmountText(price, dateTimeFormat: environment.dateTimeFormat)
-                    textText.append(NSAttributedString(string: environment.strings.Gift_Unique_Value + "  ~" + amount, font: Font.semibold(15.0), textColor: environment.theme.list.itemPrimaryTextColor))
+                    details.append("~" + amount)
                 }
+                textText.append(NSAttributedString(string: details.joined(separator: " · "), font: Font.regular(15.0), textColor: environment.theme.list.itemPrimaryTextColor))
             case let .username(username):
                 let rawTitleString = environment.strings.CollectibleItemInfo_UsernameTitle("@\(username.username)")
                 titleText.append(NSAttributedString(string: rawTitleString.string, font: Font.semibold(16.0), textColor: environment.theme.list.itemPrimaryTextColor))
@@ -406,6 +453,13 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
                 if let peerBadgeView = self.peerBadge.view {
                     if peerBadgeView.superview == nil {
                         self.addSubview(peerBadgeView)
+                        if case .local = component.initialData.subject {
+                            peerBadgeView.isUserInteractionEnabled = true
+                            peerBadgeView.isAccessibilityElement = true
+                            peerBadgeView.accessibilityLabel = peer.debugDisplayTitle
+                            peerBadgeView.accessibilityTraits = .button
+                            peerBadgeView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(returnToProfile)))
+                        }
                     }
                     transition.setFrame(view: peerBadgeView, frame: peerBadgeFrame)
                 }
@@ -455,8 +509,11 @@ private final class CollectibleItemInfoScreenContentComponent: Component {
                         }
                         
                         switch component.initialData.subject {
-                        case .local:
-                            break
+                    case let .local(value, _):
+                        if value.hasPrefix("@") || value.hasPrefix("+888") {
+                            self.showPublicDetails(value)
+                            return
+                        }
                         case let .username(username):
                             component.context.sharedContext.applicationBindings.openUrl(username.info.url)
                         case let .phoneNumber(phoneNumber):
@@ -682,6 +739,7 @@ public class CollectibleItemInfoScreen: ViewControllerComponentContainer {
         }
         let peer: EnginePeer?
         let subject: Subject
+        var localDate: Int32? = nil
     }
 
     fileprivate enum ResolvedSubject {
@@ -737,8 +795,8 @@ public class CollectibleItemInfoScreen: ViewControllerComponentContainer {
         self.init(context: context, display: DisplayData(peer: initialData.peer, subject: subject))
     }
 
-    public convenience init(context: AccountContext, localValue: String, price: Int64?) {
-        self.init(context: context, display: DisplayData(peer: nil, subject: .local(value: localValue, price: price)))
+    public convenience init(context: AccountContext, localValue: String, price: Int64?, date: Int32?, peer: EnginePeer?) {
+        self.init(context: context, display: DisplayData(peer: peer, subject: .local(value: localValue, price: price), localDate: date))
     }
 
     private init(context: AccountContext, display: DisplayData) {

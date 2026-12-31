@@ -4046,7 +4046,7 @@ final class ProfileScreenComponent: Component {
         private func infoRowTapped(_ id: String, view: UIView) {
             if id.hasPrefix("extreme."), self.snapshot?.isMyProfile == true {
                 if let field = self.localFields.field(id: id), let component = self.component {
-                    self.controller?.actionEnvironment.push(field.screen(context: component.context))
+                    self.controller?.actionEnvironment.push(field.screen(context: component.context, peer: component.data?.peer))
                 }
                 return
             }
@@ -4083,7 +4083,7 @@ final class ProfileScreenComponent: Component {
             if isExtra, case let .mention(mention) = item {
                 if self.snapshot?.isMyProfile == true, id == self.localFields.usernameId {
                     if case .tap = action, let field = self.localFields.field(mention: mention) {
-                        controller.actionEnvironment.push(field.screen(context: component.context))
+                        controller.actionEnvironment.push(field.screen(context: component.context, peer: component.data?.peer))
                     }
                     return
                 }

@@ -102,6 +102,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     private var widgetPageTouchLock: MessageWidgetChatLockRecognizer?
     /// The widgets' availability notice (the kill switch, the isolation switch): the page is a live state (design §6.1).
     private var widgetAvailabilityObserver: NSObjectProtocol?
+    private var localProfileObserver: NSObjectProtocol?
     private var lastLayout: ContainerViewLayout?
     /// The initial data's, until the data subscription's first value: the replay of the data init applied.
     private var initialDataReplay: PeerInfoScreenData?
@@ -816,6 +817,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         self.refreshMessageTagStatsDisposable?.dispose()
         self.widgetPageStorageDisposable?.dispose()
         self.widgetPageChatDisposable?.dispose()
+        if let localProfileObserver { NotificationCenter.default.removeObserver(localProfileObserver) }
         if let observer = self.widgetAvailabilityObserver {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -1004,6 +1006,15 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         }
         // The kill switch or the isolation switch changed: the page goes, comes, or is made again where widgets now run,
         // in place (design §6.1), as a bubble lays itself out again.
+        if self.peerId == self.context.account.peerId && profileEntryIsMyProfile(self.entry) {
+            let account = self.context.account.peerId.id._internalGetInt64Value()
+            self.localProfileObserver = NotificationCenter.default.addObserver(forName: ExtremeLocalProfile.changed, object: nil, queue: .main) { [weak self] notification in
+                guard let self, (notification.object as? NSNumber)?.int64Value == account else { return }
+                self.orbitGiftsContext = nil
+                if let data = self.currentData { self.subscribeToOrbitGiftsIfNeeded(data: data) }
+                self.relayoutPage()
+            }
+        }
         self.widgetAvailabilityObserver = NotificationCenter.default.addObserver(forName: MessageWidgetAvailability.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.updateWidgetPage()
         })

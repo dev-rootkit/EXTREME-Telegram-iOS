@@ -245,6 +245,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     var requestOpenAvatarForEditing: ((Bool) -> Void)?
     var cancelUpload: (() -> Void)?
     var requestUpdateLayout: ((Bool) -> Void)?
+    private var localProfileObserver: NSObjectProtocol?
     var animateOverlaysFadeIn: (() -> Void)?
     var updateUnderHeaderContentsAlpha: ((CGFloat, ContainedViewLayoutTransition) -> Void)?
     
@@ -386,6 +387,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.animationRenderer = context.animationRenderer
         
         super.init()
+        if isMyProfile || isSettings {
+            let account = context.account.peerId.id._internalGetInt64Value()
+            self.localProfileObserver = NotificationCenter.default.addObserver(forName: ExtremeLocalProfile.changed, object: nil, queue: .main) { [weak self] notification in
+                guard (notification.object as? NSNumber)?.int64Value == account else { return }
+                self?.requestUpdateLayout?(false)
+            }
+        }
                 
         requestUpdateLayoutImpl = { [weak self] in
             self?.requestUpdateLayout?(false)
@@ -463,6 +471,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     }
     
     deinit {
+        if let localProfileObserver { NotificationCenter.default.removeObserver(localProfileObserver) }
         self.emojiStatusPackDisposable.dispose()
     }
     
@@ -727,6 +736,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 credibilityIcon = .fake
             } else if peer.isScam {
                 credibilityIcon = .scam
+            } else if let fileId = visuals.wornFileId {
+                statusIcon = .emojiStatus(PeerEmojiStatus(content: .emoji(fileId: fileId), expirationDate: nil))
             } else if let emojiStatus = peer.emojiStatus {
                 statusIcon = .emojiStatus(emojiStatus)
             } else if peer.isPremium && !premiumConfiguration.isPremiumDisabled && (peer.id != self.context.account.peerId || self.isSettings || self.isMyProfile) {
@@ -2650,7 +2661,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             } else {
                 iconColor = presentationData.theme.list.itemAccentColor
             }
-            let balanceTitle = presentationData.strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+            let balanceTitle = visuals.activeGram != nil ? "Демо" : presentationData.strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
             // Shrink unusually long amounts/localizations to fit the profile band.
             let maximumBalanceWidth = max(1.0, width - stripLeft - stripRight - 32.0)
             let titleWidth = (balanceTitle as NSString).size(withAttributes: [.font: Font.regular(12.0)]).width

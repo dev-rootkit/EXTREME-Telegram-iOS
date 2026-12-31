@@ -3840,7 +3840,9 @@ private final class GiftViewSheetContent: CombinedComponent {
             }
                                     
             var originY: CGFloat = 0.0
-            let localProjection = uniqueGift?.slug.hasPrefix("extreme:") == true
+            let localScreen = controller() as? GiftViewScreen
+            let localProjection = localScreen?.localMenu != nil || uniqueGift?.slug.hasPrefix("extreme:") == true
+            if localProjection { canUpgrade = false }
             let displaysHeaderButtons = !localProjection && (isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift)
             let headerButtonHeight: CGFloat = 58.0
             let headerButtonsBottomInset: CGFloat = 16.0
@@ -4424,7 +4426,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     descriptionText = "\(strings.Gift_Unique_Collectible)"
                     for attribute in uniqueGift.attributes {
                         if case let .model(name, _, _, _) = attribute {
-                            descriptionText = name
+                            descriptionText = localProjection ? "Демо · " + name : name
                         }
                     }
                     if let releasedBy = uniqueGift.releasedBy, let peer = state.peerMap[releasedBy], let addressName = peer.addressName {
@@ -4437,6 +4439,8 @@ private final class GiftViewSheetContent: CombinedComponent {
                         descriptionText = "\(strings.Gift_View_From.lowercased()) **\(senderName)**"
                         hasDescriptionButton = false
                     }
+                } else if localProjection {
+                    descriptionText = "Демо · " + (genericGift?.title ?? strings.Gift_View_ReceivedTitle)
                 } else if soldOut {
                     descriptionText = strings.Gift_View_UnavailableDescription
                 } else if upgraded {
@@ -4955,7 +4959,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     originY += 9.0
                 }
                 
-                if nameHidden && uniqueGift == nil {
+                if !localProjection && nameHidden && uniqueGift == nil {
                     let textFont = Font.regular(13.0)
                     let textColor = theme.list.itemSecondaryTextColor
                     
@@ -5017,7 +5021,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         case let .peerId(peerId):
                             if let peer = state.peerMap[peerId] {
                                 let ownerComponent: AnyComponent<Empty>
-                                if peer.id == component.context.account.peerId, peer.isPremium {
+                        if !localProjection, peer.id == component.context.account.peerId, peer.isPremium {
                                     let animationContent: EmojiStatusComponent.Content
                                     var color: UIColor?
                                     var statusId: Int64 = 1
@@ -5097,7 +5101,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                                             )
                                         ),
                                         action: { [weak state] in
-                                            state?.openPeer(peer)
+                                    state?.openPeer(peer, profile: localProjection)
                                         }
                                     ))
                                 }
@@ -5692,6 +5696,12 @@ private final class GiftViewSheetContent: CombinedComponent {
                         }
                     }
                     
+                if localProjection, let timestamp = localScreen?.localDate {
+                    let formattedDate = stringForMediumDate(timestamp: timestamp, strings: strings, dateTimeFormat: dateTimeFormat)
+                    tableItems.append(.init(id: "localDate", title: strings.Gift_View_Date, component: AnyComponent(
+                        MultilineTextComponent(text: .plain(NSAttributedString(string: formattedDate, font: tableFont, textColor: tableTextColor)))
+                    )))
+                }
                     if !localProjection || uniqueGift.availability.total > 0 {
                         let issuedString = presentationStringsFormattedNumber(uniqueGift.availability.issued, environment.dateTimeFormat.groupingSeparator)
                         let totalString = presentationStringsFormattedNumber(uniqueGift.availability.total, environment.dateTimeFormat.groupingSeparator)
@@ -5709,6 +5719,14 @@ private final class GiftViewSheetContent: CombinedComponent {
                             let label = NSAttributedString(string: value, font: tableFont, textColor: tableTextColor)
                             tableItems.append(.init(id: "fiatValue", title: strings.Gift_Unique_Value, component: AnyComponent(MultilineTextComponent(text: .plain(label)))))
                         }
+                    if let slug = localScreen?.localSlug {
+                        tableItems.append(.init(id: "localInfo", title: "Telegram", component: AnyComponent(Button(
+                            content: AnyComponent(ButtonContentComponent(context: component.context, text: strings.Gift_Unique_LearnMore, color: theme.list.itemAccentColor)),
+                            action: {
+                                component.context.sharedContext.applicationBindings.openUrl("https://t.me/nft/" + slug)
+                            }
+                        ))))
+                    }
                     } else if let valueAmount = uniqueGift.valueAmount, let valueCurrency = uniqueGift.valueCurrency, !isDismantled {
                         tableItems.insert(.init(
                             id: "fiatValue",
@@ -5754,7 +5772,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                                 MultilineTextComponent(text: .plain(NSAttributedString(string: stringForMediumDate(timestamp: soldOut.lastSale, strings: strings, dateTimeFormat: dateTimeFormat), font: tableFont, textColor: tableTextColor)))
                             )
                         ))
-                    } else if let date {
+                } else if let date, !localProjection || date > 0 {
                         tableItems.append(.init(
                             id: "date",
                             title: strings.Gift_View_Date,
@@ -5776,7 +5794,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         valueAttributedString.addAttribute(.baselineOffset, value: 1.0, range: range)
                     }
                     
-                    var canConvert = true
+                var canConvert = !localProjection
                     if let reference = subject.arguments?.reference, case let .peer(peerId, _) = reference {
                         if let peer = state.peerMap[peerId], case let .channel(channel) = peer, !channel.flags.contains(.isCreator) {
                             canConvert = false
@@ -5845,7 +5863,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                                         
                     if let limitTotal {
                         var remains: Int32 = limitRemains ?? 0
-                        if let gift = state.starGiftsMap[giftId], let availability = gift.availability {
+                        if !localProjection, let gift = state.starGiftsMap[giftId], let availability = gift.availability {
                             remains = availability.remains
                         }
                         let remainsString = presentationStringsFormattedNumber(remains, environment.dateTimeFormat.groupingSeparator)
@@ -5932,7 +5950,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             if let uniqueGift, state.isMyListedOnchainSale(uniqueGift), state.onchainProfileDisplayState(uniqueGift) == nil {
                 isMyUndisplayedOnchainSale = true
             }
-            if ((incoming && !converted && !upgraded) || exported || selling || isChatTheme) && (!showUpgradePreview && !showWearPreview && !isDismantled) && !isMyUndisplayedOnchainSale {
+            if !localProjection && ((incoming && !converted && !upgraded) || exported || selling || isChatTheme) && (!showUpgradePreview && !showWearPreview && !isDismantled) && !isMyUndisplayedOnchainSale {
                 let textFont = Font.regular(13.0)
                 let textColor = theme.list.itemSecondaryTextColor
                 let linkColor = theme.actionSheet.controlAccentColor
@@ -6604,7 +6622,13 @@ private final class GiftViewSheetContent: CombinedComponent {
             ))
             
             var rightControlItems: [GlassControlGroupComponent.Item] = []
-            if uniqueGift != nil && !showWearPreview && !isDismantled && !localProjection {
+            if let localMenu = localScreen?.localMenu {
+                rightControlItems.append(GlassControlGroupComponent.Item(
+                    id: AnyHashable("more"),
+                    content: .animation("anim_morewide"),
+                    action: { localMenu() }
+                ))
+            } else if uniqueGift != nil && !showWearPreview && !isDismantled && !localProjection {
                 if let _ = component.subject.arguments?.canCraftDate {
                     rightControlItems.append(GlassControlGroupComponent.Item(
                         id: AnyHashable("craft"),
@@ -6629,7 +6653,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     }
                 ))
             }
-            if uniqueGift == nil && !showUpgradePreview && state.canDeleteGift {
+            if !localProjection && uniqueGift == nil && !showUpgradePreview && state.canDeleteGift {
                 rightControlItems.append(GlassControlGroupComponent.Item(
                     id: AnyHashable("more"),
                     content: .animation("anim_morewide"),
@@ -7226,6 +7250,10 @@ final class GiftViewSheetComponent: CombinedComponent {
 }
 
 public class GiftViewScreen: ViewControllerComponentContainer {
+    public var localDate: Int32?
+    public var localSlug: String?
+    public var localMenu: (() -> Void)?
+
     public enum Subject: Equatable {
         case message(EngineMessage)
         case uniqueGift(StarGift.UniqueGift, EnginePeer.Id?)

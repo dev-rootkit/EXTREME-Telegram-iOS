@@ -593,11 +593,12 @@ final class StarsTransactionsScreenComponent: Component {
                 starTransition.setBounds(view: titleView, bounds: CGRect(origin: .zero, size: titleSize))
             }
             
+            let previewStars = component.starsContext.ton ? nil : ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeStars
             let topBalanceTitleSize = self.topBalanceTitleView.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: environment.strings.Stars_Intro_Balance,
+                        string: previewStars == nil ? environment.strings.Stars_Intro_Balance : "Демо · Stars",
                         font: Font.regular(14.0),
                         textColor: environment.theme.actionSheet.primaryTextColor
                     )),
@@ -608,8 +609,7 @@ final class StarsTransactionsScreenComponent: Component {
             )
             
             var displayBalance = self.starsState?.balance ?? StarsAmount.zero
-            if !component.starsContext.ton,
-               let amount = ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeStars {
+            if let amount = previewStars {
                 displayBalance = StarsAmount(value: amount, nanos: 0)
             }
             let formattedBalance: String

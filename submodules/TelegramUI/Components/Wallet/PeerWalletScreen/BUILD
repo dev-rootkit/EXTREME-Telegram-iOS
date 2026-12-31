@@ -6,6 +6,7 @@ swift_library(
     srcs = glob(["Sources/**/*.swift"]),
     copts = ["-warnings-as-errors"],
     deps = [
+        "//submodules/TelegramUI/Components/PeerInfo/PeerInfoCommon:LocalProfileVisuals",
         "//submodules/AccountContext",
         "//submodules/ComponentFlow",
         "//submodules/Components/ViewControllerComponent",

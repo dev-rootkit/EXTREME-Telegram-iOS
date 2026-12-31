@@ -88,6 +88,10 @@ extension ProfileSnapshot {
                 look = .colorful(ProfileBackdropColors(center: ProfileRGB(rgb24: innerColor), edge: ProfileRGB(rgb24: outerColor), text: ProfileRGB(rgb24: textColor)))
             }
         }
+            if isMyProfile, user.id == context.account.peerId, !isSuspiciousPeer,
+               let worn = ExtremeLocalProfile.load(user.id.id._internalGetInt64Value()).wornFileId {
+                emojiStatusFileId = worn
+            }
         if case .standard = look, let profileColor = peer.profileColor {
             let colors = context.peerNameColors.getProfile(profileColor, dark: presentationData.theme.overallDarkAppearance)
             look = profileColorLook(main: ProfileRGB(colors.main), secondary: colors.secondary.flatMap { ProfileRGB($0) })

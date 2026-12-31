@@ -1,5 +1,6 @@
 import AsyncDisplayKit
 import UIKit
+import LocalProfileVisuals
 import Display
 import ComponentFlow
 import TelegramCore
@@ -42,8 +43,9 @@ final class GiftsListView: UIView {
     private let giftsCollections: ProfileGiftsCollectionsContext?
     
     private let localViewer = LocalProfileGiftViewer()
-    private let localTiles: [ProfileGiftsContext.State.StarGift]
-    private var showsLocalTiles = false
+    private var localTiles: [LocalProfileGifts.Entry] = []
+    private var localObserver: NSObjectProtocol?
+    private let localRevision = ValuePromise<Int>(0, ignoreRepeated: false)
     private let canSelect: Bool
     private let ignoreCollection: Int32?
     private let remainingSelectionCount: Int32
@@ -146,8 +148,6 @@ final class GiftsListView: UIView {
         self.profileGifts = profileGifts
         self.giftsCollections = giftsCollections
         self.canSelect = canSelect
-        self.localTiles = !canSelect && profileGifts.collectionId == nil && giftsCollections != nil
-            ? LocalProfileGifts.tiles(context: context, peerId: peerId) : []
         self.ignoreCollection = ignoreCollection
         self.remainingSelectionCount = remainingSelectionCount
                 
@@ -158,20 +158,37 @@ final class GiftsListView: UIView {
         }
         
         super.init(frame: .zero)
-                                        
+        let includesLocal = !canSelect && profileGifts.collectionId == nil && giftsCollections != nil && peerId == context.account.peerId
+        if includesLocal {
+            let account = peerId.id._internalGetInt64Value()
+            self.localObserver = NotificationCenter.default.addObserver(forName: ExtremeLocalProfile.changed, object: nil, queue: .main) { [weak self] notification in
+                guard (notification.object as? NSNumber)?.int64Value == account else { return }
+                self?.localRevision.set(1)
+            }
+        }
+
         self.dataDisposable = combineLatest(
             queue: Queue.mainQueue(),
             profileGifts.state,
-            self.reorderedReferencesPromise.get()
-        ).startStrict(next: { [weak self] state, reorderedReferences in
+            self.reorderedReferencesPromise.get(),
+            self.localRevision.get()
+        ).startStrict(next: { [weak self] state, reorderedReferences, _ in
             guard let self else {
                 return
             }
             let isFirstTime = self.starsProducts == nil
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-            self.showsLocalTiles = state.filter.contains(.unique) && state.filter.contains(.displayed)
-                && !state.filter.contains(.peerColor) && !state.filter.contains(.onTonSale)
-            let localCount = self.showsLocalTiles ? self.localTiles.count : 0
+            if includesLocal && state.filter.contains(.displayed) && !state.filter.contains(.peerColor) && !state.filter.contains(.onTonSale) {
+                self.localTiles = LocalProfileGifts.entries(context: self.context, peerId: self.peerId).filter {
+                    switch $0.tile.gift {
+                    case .unique: return state.filter.contains(.unique)
+                    case .generic: return state.filter.contains(.unlimited)
+                    }
+                }
+            } else {
+                self.localTiles = []
+            }
+            let localCount = self.localTiles.count
             let count = Int32(clamping: Int(state.count ?? 0) + localCount)
             self.statusPromise.set(.single(PeerInfoStatusData(text: presentationData.strings.SharedMedia_GiftCount(count), isActivity: true, key: .gifts)))
             
@@ -310,6 +327,7 @@ final class GiftsListView: UIView {
     }
     
     deinit {
+        if let localObserver { NotificationCenter.default.removeObserver(localObserver) }
         self.dataDisposable?.dispose()
     }
         
@@ -518,8 +536,8 @@ final class GiftsListView: UIView {
             return 0.0
         }
         // Only the layout sees local gifts. Keep server indices for editing and paging.
-        let local = self.showsLocalTiles && !self.isReordering ? self.localTiles : []
-        let starsProducts = local.isEmpty ? serverProducts : local + serverProducts
+        let local = self.isReordering ? [] : self.localTiles
+        let starsProducts = local.isEmpty ? serverProducts : local.map { $0.tile } + serverProducts
         
         let optionSpacing: CGFloat = 10.0
         let itemsSideInset = params.sideInset + 16.0
@@ -550,8 +568,8 @@ final class GiftsListView: UIView {
                     info = "u_\(gift.id)"
                 }
                 let localId: String?
-                if Int(index) < local.count, case let .unique(gift) = product.gift {
-                    localId = gift.slug
+            if Int(index) < local.count {
+                localId = local[Int(index)].id
                 } else {
                     localId = nil
                 }

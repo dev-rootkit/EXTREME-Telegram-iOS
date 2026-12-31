@@ -1,3 +1,4 @@
+import LocalProfileVisuals
 import Foundation
 import UIKit
 import Display
@@ -366,6 +367,12 @@ final class GiftOptionsScreenComponent: Component {
             let starGift = gift
             
             if let controller = environment.controller() as? GiftOptionsScreen {
+                if component.peerId == context.account.peerId,
+                   LocalGiftPreview.present(gift, context: context, from: controller, updated: { [weak self] in
+                       self?.state?.updated()
+                   }) {
+                    return
+                }
                 let mainController: ViewController
                 if let parentController = controller.parentController() {
                     mainController = parentController
@@ -1317,11 +1324,12 @@ final class GiftOptionsScreenComponent: Component {
             if let view = self.cancelButton.view, view.superview == nil {
                 self.addSubview(view)
             }
+            let previewStars = isSelfGift ? ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeStars : nil
             let balanceTitleSize = self.balanceTitle.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: strings.Stars_Purchase_Balance,
+                        string: previewStars == nil ? strings.Stars_Purchase_Balance : "Демо · Stars",
                         font: Font.regular(14.0),
                         textColor: theme.actionSheet.primaryTextColor
                     )),
@@ -1331,7 +1339,8 @@ final class GiftOptionsScreenComponent: Component {
                 containerSize: availableSize
             )
             
-            let formattedBalance = formatStarsAmountText(self.starsState?.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
+            let visibleBalance = previewStars.map { StarsAmount(value: $0, nanos: 0) } ?? self.starsState?.balance ?? StarsAmount.zero
+            let formattedBalance = formatStarsAmountText(visibleBalance, dateTimeFormat: environment.dateTimeFormat)
             let smallLabelFont = Font.regular(11.0)
             let labelFont = Font.semibold(14.0)
             let balanceText = tonAmountAttributedString(formattedBalance, integralFont: labelFont, fractionalFont: smallLabelFont, color: theme.actionSheet.primaryTextColor, decimalSeparator: environment.dateTimeFormat.decimalSeparator)
@@ -1498,7 +1507,7 @@ final class GiftOptionsScreenComponent: Component {
             let optionSpacing: CGFloat = 10.0
             let optionWidth = (availableSize.width - sideInset - rightSideInset - optionSpacing * 2.0) / 3.0
             
-            let showStarPrice = (self.starsState?.balance.value ?? 0) > 10
+            let showStarPrice = visibleBalance.value > 10
             
             var hasGenericGifts = false
             var hasTransferGifts = false

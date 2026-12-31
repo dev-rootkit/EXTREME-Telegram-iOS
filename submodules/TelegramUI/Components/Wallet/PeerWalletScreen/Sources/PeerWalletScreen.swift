@@ -1,3 +1,4 @@
+import LocalProfileVisuals
 import Foundation
 import UIKit
 import Display
@@ -550,8 +551,10 @@ private final class PeerWalletOverlayComponent: Component {
             var cardTopLimit = max(environment.safeInsets.top, environment.statusBarHeight) + 16.0
             self.noticeContainer.frame = CGRect(origin: .zero, size: availableSize)
             let noticeString: String?
+            let previewGram = component.peer.id == component.context.account.peerId
+                ? ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeGram : nil
             if component.peer.id == component.context.account.peerId {
-                noticeString = environment.strings.Wallet_PublicBalanceNotice
+                noticeString = previewGram == nil ? environment.strings.Wallet_PublicBalanceNotice : "Демо-баланс виден только на этом устройстве."
             } else if let balance = state.balance {
                 let amount = formatTonAmountText(balance, dateTimeFormat: environment.dateTimeFormat, formatString: environment.strings.Currency_Grams)
                 let name = state.peer.displayTitle(strings: environment.strings, displayOrder: component.context.sharedContext.currentPresentationData.with { $0 }.nameDisplayOrder)
@@ -594,11 +597,11 @@ private final class PeerWalletOverlayComponent: Component {
                 transition: transition,
                 component: AnyComponent(WalletCardComponent(
                     theme: environment.theme,
-                    balance: state.balance,
+                    balance: previewGram ?? state.balance,
                     fiatCurrency: state.fiatCurrency,
-                    fiatRate: state.fiatRate,
+                    fiatRate: previewGram == nil ? state.fiatRate : nil,
                     dateTimeFormat: environment.dateTimeFormat,
-                    name: state.peer.debugDisplayTitle.uppercased(),
+                    name: (previewGram == nil ? "" : "ДЕМО · ") + state.peer.debugDisplayTitle.uppercased(),
                     address: state.address ?? "",
                     isVisible: environment.isVisible,
                     cardPressed: openQr,

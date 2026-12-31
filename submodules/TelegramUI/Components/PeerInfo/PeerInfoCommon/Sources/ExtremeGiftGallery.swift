@@ -3,21 +3,65 @@ import AccountContext
 import TelegramCore
 import SwiftSignalKit
 
+extension ExtremeLocalProfile.Decoration {
+    public func regularName(file: TelegramMediaFile) -> String {
+        ordinaryPrice == nil ? ExtremeGiftDraft.name(for: file, id: giftId) : title
+    }
+}
+
 struct ExtremeGiftDraft {
     let id: UUID
     let giftId: Int64
-    let title: String
+    var title: String
     var number: Int32
     var pinned: Bool
     var art: ExtremeArtwork
     let existing: Bool
     var sourceSlug: String? = nil
+    var receivedAt = Int32(clamping: Int64(Date().timeIntervalSince1970))
+    var ordinaryPrice: Int64?
+
+    // The standard catalogue may omit both title and sticker alt. Identify these by id,
+    // never by price, since several different gifts have the same cost.
+    private static let standardNames: [Int64: String] = [
+        5170145012310081615: "Heart",
+        5170233102089322756: "Teddy Bear",
+        5170250947678437525: "Gift Box",
+        5168103777563050263: "Rose",
+        5170144170496491616: "Birthday Cake",
+        5170314324215857265: "Bouquet",
+        5170564780938756245: "Rocket",
+        6028601630662853006: "Bottle",
+        5168043875654172773: "Trophy",
+        5170690322832818290: "Diamond Ring",
+        5170521118301225164: "Diamond"
+    ]
+
+    static func name(for file: TelegramMediaFile, id: Int64) -> String {
+        if let name = standardNames[id] { return name }
+        let names = ["🧸": "Teddy Bear", "💝": "Heart", "🌹": "Rose", "🎁": "Gift Box",
+                     "🎂": "Birthday Cake", "💐": "Bouquet", "🚀": "Rocket", "🏆": "Trophy",
+                     "💍": "Diamond Ring", "💎": "Diamond", "🍾": "Bottle", "❤️": "Heart"]
+        for attribute in file.attributes {
+            let emoji: String
+            switch attribute {
+            case let .Sticker(value, _, _), let .CustomEmoji(_, _, value, _): emoji = value
+            default: continue
+            }
+            if let name = names[emoji] { return name }
+            if let scalar = emoji.unicodeScalars.first, let name = scalar.properties.name { return name.capitalized }
+        }
+        return "Подарок"
+    }
 
     init(gift: StarGift.Gift, number: Int32) {
         id = UUID()
         giftId = gift.id
-        title = gift.title ?? "Gift \(gift.price) ★"
-        self.number = number
+        let name = gift.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let regular = Self.standardNames[gift.id] != nil || name.isEmpty || (gift.upgradeStars == nil && (gift.upgradeVariantsCount ?? 0) == 0)
+        ordinaryPrice = regular ? gift.price : nil
+        title = name.isEmpty ? Self.name(for: gift.file, id: gift.id) : name
+        self.number = regular ? 1 : number
         pinned = false
         art = ExtremeArtwork(gift: gift)
         existing = false
@@ -39,7 +83,13 @@ struct ExtremeGiftDraft {
         guard let design = item.design else { return nil }
         id = item.id
         giftId = item.giftId
-        title = item.title
+        ordinaryPrice = item.regularPrice
+        if let date = item.receivedAt { receivedAt = date }
+        if item.ordinaryPrice == nil, item.regularPrice != nil, case let .model(_, file, _, _) = design.model {
+            title = Self.name(for: file, id: item.giftId)
+        } else {
+            title = item.title
+        }
         sourceSlug = item.sourceSlug
         number = item.number
         pinned = item.pinned
@@ -189,7 +239,10 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
             displayed = profile.ordered.compactMap { ExtremeGiftDraft(item: $0) }
         }
         if !filter.isEmpty {
-            displayed = displayed.filter { "\($0.title) #\($0.number) \($0.art.model.extremeName) \($0.giftId)".localizedCaseInsensitiveContains(filter) }
+        displayed = displayed.filter {
+            let number = $0.ordinaryPrice == nil ? "#\($0.number)" : ""
+            return "\($0.title) \(number) \($0.art.model.extremeName) \($0.giftId)".localizedCaseInsensitiveContains(filter)
+        }
         }
         let message = showCatalog ? "Каталог Telegram пока пуст.\nМожно добавить подарок по ссылке ↗" : "На витрине пока нет подарков."
         display(emptyText: displayed.isEmpty ? (filter.isEmpty ? message : "Ничего не найдено") : nil)
@@ -200,9 +253,10 @@ final class ExtremeGiftGallery: ExtremeGiftGrid {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "gift", for: path)
         guard let tile = cell as? ExtremeGiftCell else { return cell }
         let item = displayed[path.item]
-        tile.artwork.configure(context: context, art: item.art, number: showCatalog ? nil : item.number, pinned: item.pinned)
+        let numbered = !showCatalog && item.ordinaryPrice == nil
+        tile.artwork.configure(context: context, art: item.art, number: numbered ? item.number : nil, pinned: item.pinned)
         tile.caption.text = item.title
-        tile.accessibilityLabel = showCatalog ? item.title : "\(item.title) #\(item.number)"
+        tile.accessibilityLabel = numbered ? "\(item.title) #\(item.number)" : item.title
         return tile
     }
 

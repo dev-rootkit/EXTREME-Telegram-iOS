@@ -1,3 +1,4 @@
+import LocalProfileVisuals
 import Foundation
 import UIKit
 import LocalAuthentication
@@ -347,6 +348,7 @@ private final class WalletNavigationBalanceComponent: Component {
 
     let theme: PresentationTheme
     let balance: Int64?
+    let preview: Bool
     let fiatCurrency: WalletContext.FiatCurrency
     let fiatRate: WalletContext.FiatRate?
     let dateTimeFormat: PresentationDateTimeFormat
@@ -354,12 +356,14 @@ private final class WalletNavigationBalanceComponent: Component {
     init(
         theme: PresentationTheme,
         balance: Int64?,
+        preview: Bool,
         fiatCurrency: WalletContext.FiatCurrency,
         fiatRate: WalletContext.FiatRate?,
         dateTimeFormat: PresentationDateTimeFormat
     ) {
         self.theme = theme
         self.balance = balance
+        self.preview = preview
         self.fiatCurrency = fiatCurrency
         self.fiatRate = fiatRate
         self.dateTimeFormat = dateTimeFormat
@@ -369,7 +373,7 @@ private final class WalletNavigationBalanceComponent: Component {
         if lhs.theme !== rhs.theme {
             return false
         }
-        if lhs.balance != rhs.balance {
+        if lhs.preview != rhs.preview || lhs.balance != rhs.balance {
             return false
         }
         if lhs.fiatCurrency != rhs.fiatCurrency || lhs.fiatRate != rhs.fiatRate {
@@ -448,7 +452,7 @@ private final class WalletNavigationBalanceComponent: Component {
                     dateTimeFormat: component.dateTimeFormat
                 )
             } else {
-                formattedFiatBalance = "—"
+                formattedFiatBalance = component.preview ? "Демо" : "—"
             }
 
             let primaryColor = component.theme.rootController.navigationBar.primaryTextColor
@@ -3607,14 +3611,16 @@ private final class WalletScreenComponent: Component {
                 )
             }
 
+            let previewGram = ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeGram
             self.navigationBalance.parentState = state
             let navigationBalanceSize = self.navigationBalance.update(
                 transition: transition,
                 component: AnyComponent(WalletNavigationBalanceComponent(
                     theme: environment.theme,
-                    balance: self.displayBalance,
+                    balance: previewGram ?? self.displayBalance,
+                    preview: previewGram != nil,
                     fiatCurrency: self.walletState?.fiat.selectedCurrency ?? .usd,
-                    fiatRate: self.walletState?.fiat.selectedRate,
+                    fiatRate: previewGram == nil ? self.walletState?.fiat.selectedRate : nil,
                     dateTimeFormat: environment.dateTimeFormat
                 )),
                 environment: {},
@@ -3937,16 +3943,17 @@ private final class WalletScreenComponent: Component {
             let walletAddress = self.walletAddress
             let fiatCurrency = self.walletState?.fiat.selectedCurrency ?? .usd
             let fiatRate = self.walletState?.fiat.selectedRate
+            let previewGram = ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeGram
             self.card.parentState = state
             let cardSize = self.card.update(
                 transition: transition,
                 component: AnyComponent(WalletCardComponent(
                     theme: environment.theme,
-                    balance: self.displayBalance,
+                    balance: previewGram ?? self.displayBalance,
                     fiatCurrency: fiatCurrency,
-                    fiatRate: fiatRate,
+                    fiatRate: previewGram == nil ? fiatRate : nil,
                     dateTimeFormat: environment.dateTimeFormat,
-                    name: self.accountName,
+                    name: previewGram == nil ? self.accountName : "ДЕМО · " + self.accountName,
                     address: walletAddress ?? "",
                     isVisible: environment.isVisible,
                     cardPressed: { [weak self] in

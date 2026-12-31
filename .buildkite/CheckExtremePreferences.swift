@@ -109,6 +109,48 @@ struct CheckExtremePreferences {
         replacement.number = 100
         try local.put(replacement)
         precondition(local.items.count == 7 && local.items[0].number == 100)
+        var demo = ExtremeLocalProfile()
+        demo.enabled = true
+        demo.stars = "100"
+        demo.gram = "2.000000001"
+        let ordinary = ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Gift 15 ★", number: 1, pinned: false, artwork: Data([1]), receivedAt: 200)
+        precondition(ordinary.regularPrice == 15 && ordinary.lookupSlug == nil)
+        try demo.addPreview(ordinary, cost: .stars(15))
+        precondition(demo.activeStars == 85 && demo.activeGram == 2_000_000_001)
+        var earlier = sample(1, pinned: false)
+        earlier.receivedAt = 100
+        try demo.addPreview(earlier, cost: .gram(1))
+        precondition(demo.gram == "2" && demo.activeStars == 85)
+        let sameDate = ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Bear", number: 1, pinned: false, artwork: Data([1]), receivedAt: 100, ordinaryPrice: 15)
+        try demo.addPreview(sameDate, cost: .gram(1_999_999_999))
+        precondition(demo.activeGram == 1 && demo.gram == "0.000000001")
+        precondition(demo.ordered.map { $0.id } == [earlier.id, sameDate.id, ordinary.id])
+        try demo.togglePin(ordinary.id)
+        precondition(demo.ordered.first?.id == ordinary.id)
+        try demo.togglePin(ordinary.id)
+        precondition(demo.ordered.last?.id == ordinary.id)
+        let snapshot = demo
+        do {
+            try demo.addPreview(sample(1, pinned: false), cost: .stars(1))
+            preconditionFailure("duplicate charged")
+        } catch ExtremeLocalProfile.ChangeError.duplicate {}
+        for cost in [ExtremeLocalProfile.DemoCost.stars(86), .gram(2), .gram(0), .stars(-1)] {
+            do {
+                try demo.addPreview(sample(2, pinned: false), cost: cost)
+                preconditionFailure("invalid cost accepted")
+            } catch ExtremeLocalProfile.DemoError.insufficient {}
+        }
+        precondition(demo == snapshot)
+        demo.wornId = earlier.id
+        demo.handles = ["@iris"]
+        demo.aliasDates = ["@iris": 123, "@old": 456]
+        demo.removeUnusedPrices()
+        precondition(demo.aliasDates == ["@iris": 123])
+        let roundTrip = try JSONDecoder().decode(ExtremeLocalProfile.self, from: JSONEncoder().encode(demo))
+        precondition(roundTrip == demo)
+        demo.removeDecoration(earlier.id)
+        precondition(demo.wornId == nil && demo.items.count == 2)
+
         local.save(user)
         defer { ExtremeLocalProfile().save(user) }
         precondition(ExtremeLocalProfile.load(user) == local && !ExtremeLocalProfile.load(other).visible)
