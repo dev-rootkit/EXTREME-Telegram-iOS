@@ -28,6 +28,8 @@ xcrun swiftc -frontend -parse "$ui/AppDelegate.swift" "$ui/SceneDelegate.swift" 
   "$profiles/PeerInfoVisualMediaPaneNode/Sources/LocalProfileGifts.swift" \
   "$profiles/PeerInfoData/Sources/PeerInfoData.swift" \
   "submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift" \
+  "submodules/TelegramUI/Components/Gifts/GiftStoreScreen/Sources/GiftStoreScreen.swift" \
+  "submodules/TelegramUI/Components/Gifts/GiftStoreScreen/Sources/BalanceComponent.swift" \
   "submodules/TelegramUI/Components/Gifts/GiftOptionsScreen/Sources/GiftOptionsScreen.swift" \
   "submodules/TelegramUI/Components/Wallet/PeerWalletScreen/Sources/PeerWalletScreen.swift" \
   "submodules/TelegramUI/Components/Wallet/WalletScreen/Sources/WalletScreen.swift" \

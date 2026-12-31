@@ -32,76 +32,12 @@ public enum LocalProfileGifts {
         var result: [Entry] = []
         for item in items(context: context, peerId: peerId) {
             if result.count >= limit { break }
-            guard let tile = tile(item, owner: peerId, original: nil) else { continue }
+            guard let tile = LocalGiftPreview.tile(item, owner: peerId, original: nil) else { continue }
             result.append(Entry(id: "extreme:" + item.id.uuidString, tile: tile))
         }
         return result
     }
 
-    static func tile(_ item: ExtremeLocalProfile.Decoration, owner: EnginePeer.Id, original: StarGift.UniqueGift?) -> ProfileGiftsContext.State.StarGift? {
-        let gift: StarGift
-        if let price = item.regularPrice {
-            guard let model = item.displayAttributes?.first(where: {
-                if case .model = $0 { return true }
-                return false
-            }), case let .model(_, file, _, _) = model else { return nil }
-            gift = .generic(StarGift.Gift(
-                id: item.giftId, title: item.regularName(file: file), file: file,
-                price: price, convertStars: 0, availability: nil, soldOut: nil, flags: [],
-                upgradeStars: nil, releasedBy: nil, perUserLimit: nil, lockedUntilDate: nil,
-                auctionSlug: nil, auctionGiftsPerRound: nil, auctionStartDate: nil,
-                upgradeVariantsCount: nil, background: nil))
-        } else if let unique = presentation(item, ownerId: owner, original: original) {
-            gift = .unique(unique)
-        } else {
-            return nil
-        }
-        return ProfileGiftsContext.State.StarGift(
-                gift: gift, reference: nil, fromPeer: nil, date: item.receivedAt ?? 0, text: nil, entities: nil,
-                nameHidden: true, savedToProfile: true, pinnedToTop: item.pinned,
-                convertStars: nil, canUpgrade: false, canExportDate: nil, upgradeStars: nil, transferStars: nil,
-                canTransferDate: nil, canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil,
-                upgradeSeparate: false, dropOriginalDetailsStars: nil, number: item.regularPrice == nil ? item.number : nil,
-                isRefunded: false, canCraftAt: nil
-        )
-    }
-
-    private static func identity(_ attributes: [StarGift.UniqueGift.Attribute]) -> [String] {
-        var ids: [String] = []
-        for attribute in attributes {
-            switch attribute {
-            case let .model(_, file, _, _): ids.append("m\(file.fileId.id)")
-            case let .pattern(_, file, _): ids.append("p\(file.fileId.id)")
-            case let .backdrop(_, id, _, _, _, _, _): ids.append("b\(id)")
-            case .originalInfo: break
-            }
-        }
-        return ids.sorted()
-    }
-
-    private static func presentation(_ item: ExtremeLocalProfile.Decoration, ownerId: EnginePeer.Id, original: StarGift.UniqueGift?) -> StarGift.UniqueGift? {
-        guard var art = item.displayAttributes else { return nil }
-        var availability = StarGift.UniqueGift.Availability(issued: 0, total: 0)
-        var amount: Int64?
-        var currency: String?
-        if let source = original, source.giftId == item.giftId, source.number == item.number,
-           identity(source.attributes) == identity(art) {
-            availability = source.availability
-            amount = source.valueAmount
-            currency = source.valueCurrency
-            art = source.attributes.filter { attribute in
-                if case .originalInfo = attribute { return false }
-                return true
-            }
-        }
-        return StarGift.UniqueGift(
-            id: 0, giftId: item.giftId, title: item.title, number: item.number,
-            slug: "extreme:" + item.id.uuidString, owner: .peerId(ownerId), attributes: art, availability: availability,
-            giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil,
-            valueAmount: amount, valueCurrency: currency, valueUsdAmount: nil, flags: [],
-            themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil
-        )
-    }
 }
 
 /// Both avatar layouts and the Gifts grid use Telegram's own detail sheet.
@@ -112,6 +48,27 @@ public final class LocalProfileGiftViewer {
 
     deinit {
         lookup.dispose()
+    }
+
+    public func openCard(_ card: ExtremeLocalProfile.DemoCard, context: AccountContext, peer: EnginePeer.Id, from controller: ViewController?) {
+        let account = context.account.peerId.id._internalGetInt64Value()
+        guard let controller, let item = card.gift,
+              ExtremeLocalProfile.load(account).cards(for: peer.id._internalGetInt64Value()).contains(card) else { return }
+        if peer == context.account.peerId {
+            open("extreme:" + item.id.uuidString, context: context, from: controller)
+            return
+        }
+        lookup.set(nil)
+        guard let tile = LocalGiftPreview.tile(item, owner: peer, original: nil) else { return }
+        let subject: GiftViewScreen.Subject
+        switch tile.gift {
+        case let .unique(gift): subject = .uniqueGift(gift, nil)
+        case .generic: subject = .profileGift(context.account.peerId, tile)
+        }
+        let screen = GiftViewScreen(context: context, subject: subject, customAction: .init(title: "OK", action: {}))
+        screen.localCard = true
+        screen.localDate = card.date
+        controller.push(screen)
     }
 
     public func open(_ id: String, context: AccountContext, from controller: ViewController?) {
@@ -125,7 +82,7 @@ public final class LocalProfileGiftViewer {
                   !controller.isBeingDismissed, !controller.isMovingFromParent else { return }
             let current = ExtremeLocalProfile.load(account)
             guard current.enabled, current.items.contains(item),
-                  let tile = LocalProfileGifts.tile(item, owner: context.account.peerId, original: original) else { return }
+                  let tile = LocalGiftPreview.tile(item, owner: context.account.peerId, original: original) else { return }
             let subject: GiftViewScreen.Subject
             switch tile.gift {
             case let .unique(gift): subject = .uniqueGift(gift, nil)

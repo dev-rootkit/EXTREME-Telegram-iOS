@@ -1,3 +1,4 @@
+import LocalProfileVisuals
 import Foundation
 import UIKit
 import Display
@@ -201,6 +202,9 @@ public final class GiftStoreContentComponent: Component {
                 
                 let controller = component.controller
                 
+                let demoProfile: ExtremeLocalProfile? = !component.confirmPurchaseImmediately && LocalGiftPreview.active(context: component.context, peer: component.peerId)
+                    ? ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()) : nil
+                let showingDemo = demoProfile != nil
                 for gift in starGifts {
                     guard case let .unique(uniqueGift) = gift else {
                         continue
@@ -241,7 +245,8 @@ public final class GiftStoreContentComponent: Component {
                         )
                                                 
                         let priceString: String
-                        if uniqueGift.resellAmounts?.contains(where: { $0.currency == .stars }) != true, let tonAmount = uniqueGift.resellAmounts?.first(where: { $0.currency == .ton }) {
+                        let preferGrams = demoProfile.map { LocalGiftPreview.preferGrams(uniqueGift, profile: $0) } ?? (uniqueGift.resellAmounts?.contains(where: { $0.currency == .stars }) != true)
+                        if preferGrams, let tonAmount = uniqueGift.resellAmounts?.first(where: { $0.currency == .ton }) {
                             // A Fragment lot may be priced in TON alone.
                             priceString = formatTonAmountText(tonAmount.amount.value, dateTimeFormat: component.dateTimeFormat, maxDecimalPositions: nil, formatString: component.strings.Currency_Grams)
                         } else {
@@ -271,6 +276,13 @@ public final class GiftStoreContentComponent: Component {
                                         guard let self, let component = self.component else {
                                             return
                                         }
+                            if showingDemo || (!component.confirmPurchaseImmediately && LocalGiftPreview.active(context: component.context, peer: component.peerId)) {
+                                if let screen = controller() {
+                                    let parent = (screen as? GiftStoreScreen)?.parentController() ?? screen
+                                    GiftViewScreen.showLocalOffer(context: component.context, peer: component.peerId, gift: .unique(uniqueGift), from: parent)
+                                }
+                                return
+                            }
                                         if component.confirmPurchaseImmediately, let starsTopUpOptions = component.starsTopUpOptions {
                                             buyStarGiftImpl(
                                                 context: component.context,
@@ -1370,7 +1382,8 @@ final class GiftStoreScreenComponent: Component {
             guard let component = self.component, let starsContext = component.context.starsContext, let controller = self.environment?.controller() else {
                 return
             }
-            let tonBalance = self.gramsBalance ?? 0
+            let demo = LocalGiftPreview.active(context: component.context, peer: component.peerId)
+            let tonBalance = demo ? (ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeGram ?? 0) : (self.gramsBalance ?? 0)
             if tonBalance == 0 {
                 let starsController = component.context.sharedContext.makeStarsTransactionsScreen(context: component.context, starsContext: starsContext)
                 controller.push(starsController)
@@ -1388,12 +1401,15 @@ final class GiftStoreScreenComponent: Component {
             )
             |> take(1)
             |> map { [weak self] starsState, tonBalance -> [ContextMenuItem] in
-                let starsBalance = starsState?.balance ?? .zero
+                let preview = LocalGiftPreview.active(context: component.context, peer: component.peerId)
+                let local = ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value())
+                let starsBalance = preview ? StarsAmount(value: local.activeStars ?? 0, nanos: 0) : (starsState?.balance ?? .zero)
+                let visibleGrams = preview ? (local.activeGram ?? 0) : tonBalance
                 
                 var items: [ContextMenuItem] = []
                 
                 items.append(.action(ContextMenuActionItem(
-                    text: presentationData.strings.Gift_Store_Balance_MyStars,
+                    text: presentationData.strings.Gift_Store_Balance_MyStars + (preview ? " · Демо" : ""),
                     textLayout: .secondLineWithValue(formatStarsAmountText(starsBalance, dateTimeFormat: presentationData.dateTimeFormat)),
                     icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Stars"), color: theme.contextMenu.primaryColor) },
                     action: { [weak self] _, f in
@@ -1409,8 +1425,8 @@ final class GiftStoreScreenComponent: Component {
                 )))
                 
                 items.append(.action(ContextMenuActionItem(
-                    text: presentationData.strings.Gift_Store_Balance_MyTon,
-                    textLayout: .secondLineWithValue(formatTonAmountText(tonBalance, dateTimeFormat: presentationData.dateTimeFormat)),
+                    text: presentationData.strings.Gift_Store_Balance_MyTon + (preview ? " · Демо" : ""),
+                    textLayout: .secondLineWithValue(formatTonAmountText(visibleGrams, dateTimeFormat: presentationData.dateTimeFormat)),
                     icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Ton"), color: theme.contextMenu.primaryColor) },
                     action: { [weak self] _, f in
                         f(.dismissWithoutContent)
@@ -1481,6 +1497,7 @@ final class GiftStoreScreenComponent: Component {
                 component: AnyComponent(
                     BalanceComponent(
                         context: component.context,
+                    peer: component.peerId,
                         theme: environment.theme,
                         action: { [weak self] in
                             guard let self else {
@@ -1602,7 +1619,8 @@ final class GiftStoreScreenComponent: Component {
                 transition.setFrame(view: subtitleView, frame: subtitleFrame)
             }
             
-            if let gramsBalance = self.gramsBalance, gramsBalance == 0, offeredResaleCurrencyFilter(context: component.context, forCrafting: component.resaleGiftsContext.forCrafting, peerId: component.peerId).contains(.stars) {
+            let availableGrams = LocalGiftPreview.active(context: component.context, peer: component.peerId) ? (ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeGram ?? 0) : self.gramsBalance
+            if let gramsBalance = availableGrams, gramsBalance == 0, offeredResaleCurrencyFilter(context: component.context, forCrafting: component.resaleGiftsContext.forCrafting, peerId: component.peerId).contains(.stars) {
                 let starsFilterSize = self.starsFilter.update(
                     transition: transition,
                     component: AnyComponent(

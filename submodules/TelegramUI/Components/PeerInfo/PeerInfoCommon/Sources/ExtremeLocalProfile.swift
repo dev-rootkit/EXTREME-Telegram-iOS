@@ -84,6 +84,38 @@ public struct ExtremeLocalProfile: Codable, Equatable {
 
     public var collection: [Decoration]?
 
+    // Cards are private display data. Never insert an EngineMessage into a chat.
+    public struct DemoCard: Codable, Equatable {
+        public let id: UUID
+        public let peer: Int64
+        public let date: Int32
+        public let gift: Decoration?
+        public let grams: String?
+    }
+    private var demoCards: [DemoCard]?
+
+    public func cards(for peer: Int64) -> [DemoCard] {
+        guard enabled, peer > 0 else { return [] }
+        return (demoCards ?? []).filter { $0.peer == peer }
+    }
+
+    private mutating func record(_ card: DemoCard) {
+        var list = demoCards ?? []
+        list.insert(card, at: 0)
+        var used = 0
+        demoCards = Array(list.prefix(30).prefix { entry in
+            used += entry.gift?.artwork.count ?? 0
+            return used <= 256 * 1024
+        })
+    }
+
+    public mutating func hideCards(for peer: Int64) {
+        demoCards?.removeAll { $0.peer == peer }
+    }
+
+    public var demoBalancesEnabled: Bool { activeStars != nil || activeGram != nil }
+
+
     public struct Decoration: Equatable, Codable {
         public let id: UUID
         public let giftId: Int64
@@ -158,6 +190,7 @@ public struct ExtremeLocalProfile: Codable, Equatable {
     public mutating func removeDecoration(_ id: UUID) {
         collection = items.filter { $0.id != id }
         if wornId == id { wornId = nil }
+        demoCards?.removeAll { $0.gift?.id == id }
     }
 
     public mutating func togglePin(_ id: UUID) throws {
@@ -169,23 +202,48 @@ public struct ExtremeLocalProfile: Codable, Equatable {
     enum DemoCost { case stars(Int64), gram(Int64) }
     enum DemoError: Error { case insufficient }
 
-    // Only alter the local copy. No payment references or requests are created.
-    mutating func addPreview(_ item: Decoration, cost: DemoCost) throws {
-        guard !items.contains(where: { $0.id == item.id }) else { throw ChangeError.duplicate }
-        var copy = self
+    private mutating func debit(_ cost: DemoCost) throws {
         switch cost {
         case let .stars(amount):
             guard amount > 0, let balance = activeStars, balance >= amount else { throw DemoError.insufficient }
-            copy.stars = String(balance - amount)
+            stars = String(balance - amount)
         case let .gram(amount):
             guard amount > 0, let balance = activeGram, balance >= amount else { throw DemoError.insufficient }
-            let left = balance - amount
-            var fraction = String(String(1_000_000_000 + left % 1_000_000_000).dropFirst())
-            while fraction.last == "0" { fraction.removeLast() }
-            copy.gram = String(left / 1_000_000_000) + (fraction.isEmpty ? "" : "." + fraction)
+            gram = Self.gramText(balance - amount)
         }
-        try copy.put(item)
+    }
+
+    static func gramText(_ value: Int64) -> String {
+        var fraction = String(String(1_000_000_000 + value % 1_000_000_000).dropFirst())
+        while fraction.last == "0" { fraction.removeLast() }
+        return String(value / 1_000_000_000) + (fraction.isEmpty ? "" : "." + fraction)
+    }
+
+    // Only commit once both the balance and the destination have been validated.
+    mutating func addPreview(_ item: Decoration, cost: DemoCost, account: Int64, peer: Int64) throws {
+        guard peer > 0, account > 0, let date = item.receivedAt, date > 0,
+              !item.artwork.isEmpty, item.artwork.count <= 65536 else { throw ChangeError.invalid }
+        guard !items.contains(where: { $0.id == item.id }),
+              !(demoCards ?? []).contains(where: { $0.id == item.id }) else { throw ChangeError.duplicate }
+        var copy = self
+        try copy.debit(cost)
+        if account == peer { try copy.put(item) }
+        copy.record(DemoCard(id: item.id, peer: peer, date: date, gift: item, grams: nil))
         self = copy
+    }
+
+    public mutating func simulateGram(_ input: String, peer: Int64, date: Int32) throws {
+        guard let amount = Self.nano(input), peer > 0, date > 0 else { throw ChangeError.invalid }
+        try debit(.gram(amount))
+        record(DemoCard(id: UUID(), peer: peer, date: date, gift: nil, grams: Self.gramText(amount)))
+    }
+
+    public mutating func simulateGiftTransfer(_ id: UUID, peer: Int64, date: Int32) throws {
+        guard enabled, peer > 0, date > 0, var gift = items.first(where: { $0.id == id }) else { throw ChangeError.invalid }
+        removeDecoration(id)
+        gift.pinned = false
+        gift.receivedAt = date
+        record(DemoCard(id: UUID(), peer: peer, date: date, gift: gift, grams: nil))
     }
 
     static func slug(_ input: String) -> String? {

@@ -83,7 +83,7 @@ struct CheckExtremePreferences {
         precondition(local.activeStars == nil)
         precondition(!local.visible && local.activeGram == nil && local.activeLevel == nil)
         func sample(_ number: Int32, pinned: Bool) -> ExtremeLocalProfile.Decoration {
-            ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Test", number: number, pinned: pinned, artwork: Data([1]))
+            ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Test", number: number, pinned: pinned, artwork: Data([1]), receivedAt: 123)
         }
         var imported = sample(1, pinned: false)
         let oldData = try JSONEncoder().encode(imported)
@@ -115,28 +115,29 @@ struct CheckExtremePreferences {
         demo.gram = "2.000000001"
         let ordinary = ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Gift 15 ★", number: 1, pinned: false, artwork: Data([1]), receivedAt: 200)
         precondition(ordinary.regularPrice == 15 && ordinary.lookupSlug == nil)
-        try demo.addPreview(ordinary, cost: .stars(15))
+        try demo.addPreview(ordinary, cost: .stars(15), account: user, peer: user)
         precondition(demo.activeStars == 85 && demo.activeGram == 2_000_000_001)
         var earlier = sample(1, pinned: false)
         earlier.receivedAt = 100
-        try demo.addPreview(earlier, cost: .gram(1))
+        try demo.addPreview(earlier, cost: .gram(1), account: user, peer: user)
         precondition(demo.gram == "2" && demo.activeStars == 85)
         let sameDate = ExtremeLocalProfile.Decoration(id: UUID(), giftId: 7, title: "Bear", number: 1, pinned: false, artwork: Data([1]), receivedAt: 100, ordinaryPrice: 15)
-        try demo.addPreview(sameDate, cost: .gram(1_999_999_999))
+        try demo.addPreview(sameDate, cost: .gram(1_999_999_999), account: user, peer: user)
         precondition(demo.activeGram == 1 && demo.gram == "0.000000001")
         precondition(demo.ordered.map { $0.id } == [earlier.id, sameDate.id, ordinary.id])
         try demo.togglePin(ordinary.id)
         precondition(demo.ordered.first?.id == ordinary.id)
         try demo.togglePin(ordinary.id)
         precondition(demo.ordered.last?.id == ordinary.id)
+        precondition(demo.cards(for: user).count == 3 && demo.cards(for: other).isEmpty)
         let snapshot = demo
         do {
-            try demo.addPreview(sample(1, pinned: false), cost: .stars(1))
+            try demo.addPreview(sample(1, pinned: false), cost: .stars(1), account: user, peer: user)
             preconditionFailure("duplicate charged")
         } catch ExtremeLocalProfile.ChangeError.duplicate {}
         for cost in [ExtremeLocalProfile.DemoCost.stars(86), .gram(2), .gram(0), .stars(-1)] {
             do {
-                try demo.addPreview(sample(2, pinned: false), cost: cost)
+                try demo.addPreview(sample(2, pinned: false), cost: cost, account: user, peer: user)
                 preconditionFailure("invalid cost accepted")
             } catch ExtremeLocalProfile.DemoError.insufficient {}
         }
@@ -151,6 +152,46 @@ struct CheckExtremePreferences {
         demo.removeDecoration(earlier.id)
         precondition(demo.wornId == nil && demo.items.count == 2)
 
+        var outbound = sample(10, pinned: false)
+        outbound.receivedAt = 321
+        try demo.addPreview(outbound, cost: .stars(15), account: user, peer: other)
+        precondition(demo.activeStars == 70 && demo.items.count == 2 && demo.cards(for: other).first?.gift == outbound)
+        let afterSend = demo
+        do {
+            try demo.addPreview(outbound, cost: .stars(15), account: user, peer: other)
+            preconditionFailure("charged for the same action twice")
+        } catch ExtremeLocalProfile.ChangeError.duplicate {}
+        precondition(demo == afterSend)
+        for input in ["", "-1", "0", "0.0000000001", "1.5.0", "9223372037"] {
+            do {
+                try demo.simulateGram(input, peer: other, date: 322)
+                preconditionFailure("invalid GRAM amount")
+            } catch {}
+            precondition(demo == afterSend)
+        }
+        try demo.simulateGram("0.000000001", peer: other, date: 322)
+        precondition(demo.activeGram == 0 && demo.cards(for: other).first?.grams == "0.000000001")
+        let afterGram = demo
+        do {
+            try demo.simulateGram("1", peer: other, date: 323)
+            preconditionFailure("overspend")
+        } catch ExtremeLocalProfile.DemoError.insufficient {}
+        precondition(demo == afterGram)
+        try demo.simulateGiftTransfer(ordinary.id, peer: other, date: 324)
+        precondition(demo.items.count == 1 && demo.cards(for: user).count == 1)
+        precondition(demo.cards(for: other).first?.gift?.id == ordinary.id && demo.activeStars == 70)
+        demo.hideCards(for: other)
+        precondition(demo.cards(for: other).isEmpty && demo.cards(for: user).count == 1)
+        var archive = demo
+        archive.gram = "1"
+        for stamp in 1...31 {
+            try archive.simulateGram("0,001", peer: other, date: Int32(stamp))
+        }
+        let history = archive.cards(for: other)
+        precondition(history.count == 30 && history.first?.date == 31 && history.last?.date == 2)
+        precondition(archive.activeGram == 969_000_000)
+        let restored = try JSONDecoder().decode(ExtremeLocalProfile.self, from: JSONEncoder().encode(archive))
+        precondition(restored.cards(for: other) == history)
         local.save(user)
         defer { ExtremeLocalProfile().save(user) }
         precondition(ExtremeLocalProfile.load(user) == local && !ExtremeLocalProfile.load(other).visible)

@@ -343,7 +343,10 @@ final class GiftOptionsScreenComponent: Component {
             fatalError("init(coder:) has not been implemented")
         }
         
+        private var localBalanceObserver: NSObjectProtocol?
+
         deinit {
+            if let localBalanceObserver { NotificationCenter.default.removeObserver(localBalanceObserver) }
             self.starsStateDisposable?.dispose()
             self.auctionDisposable.dispose()
         }
@@ -367,17 +370,20 @@ final class GiftOptionsScreenComponent: Component {
             let starGift = gift
             
             if let controller = environment.controller() as? GiftOptionsScreen {
-                if component.peerId == context.account.peerId,
-                   LocalGiftPreview.present(gift, context: context, from: controller, updated: { [weak self] in
-                       self?.state?.updated()
-                   }) {
-                    return
-                }
                 let mainController: ViewController
                 if let parentController = controller.parentController() {
                     mainController = parentController
                 } else {
                     mainController = controller
+                }
+                if LocalGiftPreview.active(context: context, peer: component.peerId) {
+                    if case let .generic(value) = gift, let stock = value.availability,
+                       stock.resale > 0 && (stock.remains == 0 || value.perUserLimit?.remains == 0 || self.starsFilter == .resale) {
+                        mainController.push(context.sharedContext.makeGiftStoreController(context: context, peerId: component.peerId, gift: value))
+                    } else {
+                        GiftViewScreen.showLocalOffer(context: context, peer: component.peerId, gift: gift, from: mainController)
+                    }
+                    return
                 }
                 if case let .generic(gift) = gift {
                     if !skipDateCheck, let lockedUntilDate = gift.lockedUntilDate, currentTime < lockedUntilDate {
@@ -1121,6 +1127,11 @@ final class GiftOptionsScreenComponent: Component {
             self.appliedStarsFilter = self.starsFilter
             
             if self.component == nil {
+                let account = component.context.account.peerId.id._internalGetInt64Value()
+                self.localBalanceObserver = NotificationCenter.default.addObserver(forName: ExtremeLocalProfile.changed, object: nil, queue: .main) { [weak self] notification in
+                    guard (notification.object as? NSNumber)?.int64Value == account else { return }
+                    self?.state?.updated()
+                }
                 self.starsStateDisposable = (component.starsContext.state
                 |> deliverOnMainQueue).start(next: { [weak self] state in
                     guard let self else {
@@ -1324,7 +1335,8 @@ final class GiftOptionsScreenComponent: Component {
             if let view = self.cancelButton.view, view.superview == nil {
                 self.addSubview(view)
             }
-            let previewStars = isSelfGift ? ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeStars : nil
+            let previewStars: Int64? = LocalGiftPreview.active(context: component.context, peer: component.peerId)
+                ? (ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value()).activeStars ?? 0) : nil
             let balanceTitleSize = self.balanceTitle.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(

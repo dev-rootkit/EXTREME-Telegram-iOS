@@ -1,3 +1,4 @@
+import LocalProfileVisuals
 import Foundation
 import UIKit
 import Display
@@ -15,21 +16,24 @@ import GiftViewScreen
 
 final class BalanceComponent: Component {
     private let context: AccountContext
+    private let peer: EnginePeer.Id
     private let theme: PresentationTheme
     private let action: () -> Void
     
     init(
         context: AccountContext,
+        peer: EnginePeer.Id,
         theme: PresentationTheme,
         action: @escaping () -> Void
     ) {
         self.context = context
+        self.peer = peer
         self.theme = theme
         self.action = action
     }
 
     static func ==(lhs: BalanceComponent, rhs: BalanceComponent) -> Bool {
-        if lhs.theme !== rhs.theme {
+        if lhs.theme !== rhs.theme || lhs.context !== rhs.context || lhs.peer != rhs.peer {
             return false
         }
         return true
@@ -44,6 +48,7 @@ final class BalanceComponent: Component {
         private var starsBalance: Int64 = 0
         private var tonBalance: Int64 = 0
         private var balanceDisposable: Disposable?
+        private var localBalanceObserver: NSObjectProtocol?
                         
         override public init(frame: CGRect) {
             super.init(frame: frame)
@@ -56,6 +61,7 @@ final class BalanceComponent: Component {
         }
         
         deinit {
+            if let localBalanceObserver { NotificationCenter.default.removeObserver(localBalanceObserver) }
             self.balanceDisposable?.dispose()
         }
         
@@ -75,6 +81,12 @@ final class BalanceComponent: Component {
             self.component = component
             self.componentState = state
             
+            if self.localBalanceObserver == nil {
+                self.localBalanceObserver = NotificationCenter.default.addObserver(forName: ExtremeLocalProfile.changed, object: nil, queue: .main) { [weak self] notification in
+                    guard let self, let current = self.component, (notification.object as? NSNumber)?.int64Value == current.context.account.peerId.id._internalGetInt64Value() else { return }
+                    self.componentState?.updated()
+                }
+            }
             if self.balanceDisposable == nil {
                 if let starsContext = component.context.starsContext {
                     self.balanceDisposable = combineLatest(queue: Queue.mainQueue(),
@@ -96,9 +108,18 @@ final class BalanceComponent: Component {
             let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
 
             var rawString: String = ""
-            let starsBalanceString = "**⭐️\(presentationStringsFormattedNumber(Int32(clamping: self.starsBalance), presentationData.dateTimeFormat.groupingSeparator))**"
-            if self.tonBalance > 0 {
-                let tonBalanceString = "**💎\(formatTonAmountText(self.tonBalance, dateTimeFormat: presentationData.dateTimeFormat))**"
+            let preview = LocalGiftPreview.active(context: component.context, peer: component.peer)
+            let local = ExtremeLocalProfile.load(component.context.account.peerId.id._internalGetInt64Value())
+            let stars = preview ? (local.activeStars ?? 0) : self.starsBalance
+            let grams = preview ? (local.activeGram ?? 0) : self.tonBalance
+            let starsBalanceString = "**⭐️\(formatStarsAmountText(StarsAmount(value: stars, nanos: 0), dateTimeFormat: presentationData.dateTimeFormat))**"
+            if preview {
+                rawString = "Демо " + starsBalanceString
+                if local.activeGram != nil {
+                    rawString += "\n**💎\(formatTonAmountText(grams, dateTimeFormat: presentationData.dateTimeFormat))**"
+                }
+            } else if grams > 0 {
+                let tonBalanceString = "**💎\(formatTonAmountText(grams, dateTimeFormat: presentationData.dateTimeFormat))**"
                 rawString = starsBalanceString + "\n" + tonBalanceString
             } else {
                 rawString = presentationData.strings.Stars_Purchase_Balance + "\n" + starsBalanceString

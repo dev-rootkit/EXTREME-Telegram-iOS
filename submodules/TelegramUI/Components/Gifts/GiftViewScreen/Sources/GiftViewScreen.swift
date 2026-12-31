@@ -1,3 +1,4 @@
+import LocalProfileVisuals
 import Foundation
 import UIKit
 import Display
@@ -3841,7 +3842,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                                     
             var originY: CGFloat = 0.0
             let localScreen = controller() as? GiftViewScreen
-            let localProjection = localScreen?.localMenu != nil || uniqueGift?.slug.hasPrefix("extreme:") == true
+            let localProjection = localScreen?.localMenu != nil || localScreen?.localPurchase != nil || localScreen?.localCard == true || uniqueGift?.slug.hasPrefix("extreme:") == true
             if localProjection { canUpgrade = false }
             let displaysHeaderButtons = !localProjection && (isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift)
             let headerButtonHeight: CGFloat = 58.0
@@ -4426,7 +4427,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     descriptionText = "\(strings.Gift_Unique_Collectible)"
                     for attribute in uniqueGift.attributes {
                         if case let .model(name, _, _, _) = attribute {
-                            descriptionText = localProjection ? "Демо · " + name : name
+                            descriptionText = localScreen?.localCard == true ? "Демо · Без отправки · " + name : (localProjection ? "Демо · " + name : name)
                         }
                     }
                     if let releasedBy = uniqueGift.releasedBy, let peer = state.peerMap[releasedBy], let addressName = peer.addressName {
@@ -4440,7 +4441,15 @@ private final class GiftViewSheetContent: CombinedComponent {
                         hasDescriptionButton = false
                     }
                 } else if localProjection {
-                    descriptionText = "Демо · " + (genericGift?.title ?? strings.Gift_View_ReceivedTitle)
+                    if let purchase = localScreen?.localPurchase {
+                        titleString = genericGift?.title ?? strings.Gift_View_Title
+                        descriptionText = purchase.isSelf ? "Демо · Избранное" : "Демо · Только на этом устройстве"
+                    } else if localScreen?.localCard == true {
+                        titleString = genericGift?.title ?? strings.Gift_View_Title
+                        descriptionText = "Демо · Без отправки"
+                    } else {
+                        descriptionText = "Демо · " + (genericGift?.title ?? strings.Gift_View_ReceivedTitle)
+                    }
                 } else if soldOut {
                     descriptionText = strings.Gift_View_UnavailableDescription
                 } else if upgraded {
@@ -5226,7 +5235,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                             ))
                         }
                     } else {
-                        if !isSelfGift {
+                    if !isSelfGift && localScreen?.localPurchase == nil {
                             tableItems.append(.init(
                                 id: "from_anon",
                                 title: strings.Gift_View_From,
@@ -6062,17 +6071,35 @@ private final class GiftViewSheetContent: CombinedComponent {
             let buttonComponent: ButtonComponent
             var buttonTransition = context.transition
             if let controller = controller() as? GiftViewScreen, let customAction = controller.customAction {
+                let purchase = controller.localPurchase
+                let label = NSMutableAttributedString(string: customAction.title, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
+                if purchase != nil {
+                    let stars = label.string.contains("⭐️")
+                    let asset = stars ? "Item List/PremiumIcon" : "Ads/TonAbout"
+                    if let range = label.string.range(of: stars ? "⭐️" : "💎"),
+                       let icon = generateTintedImage(image: UIImage(bundleImageName: asset), color: theme.list.itemCheckColors.foregroundColor) {
+                        label.addAttribute(.attachment, value: icon, range: NSRange(range, in: label.string))
+                        label.addAttribute(.baselineOffset, value: 1.5, range: NSRange(range, in: label.string))
+                    }
+                }
                 buttonComponent = ButtonComponent(
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
                             id: AnyHashable("custom"),
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: customAction.title, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                        component: AnyComponent(MultilineTextComponent(text: .plain(label)))
                         ),
-                        isEnabled: true,
-                        displaysProgress: state.inProgress,
-                        action: { [weak state] in
-                            if let state {
-                                customAction.action()
+                    isEnabled: purchase?.sufficient ?? true,
+                    displaysProgress: state.inProgress,
+                    action: { [weak state, weak controller] in
+                        if let state {
+                            if let purchase, let reason = purchase.confirm() {
+                                let alert = UIAlertController(title: "Демо", message: reason, preferredStyle: .alert)
+                                alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+                                controller?.present(alert, animated: true)
+                                return
+                            }
+                            if purchase != nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                            customAction.action()
                                 state.dismiss(animated: true)
                             }
                         })
@@ -7253,6 +7280,35 @@ public class GiftViewScreen: ViewControllerComponentContainer {
     public var localDate: Int32?
     public var localSlug: String?
     public var localMenu: (() -> Void)?
+    fileprivate var localPurchase: LocalGiftPreview?
+    public var localCard = false
+
+    /// A preview has no payment callbacks. Never fall through to a real order on a missing quote.
+    public static func showLocalOffer(context: AccountContext, peer: EnginePeer.Id, gift: StarGift, from parent: ViewController) {
+        guard let preview = LocalGiftPreview(gift: gift, context: context, peer: peer) else {
+            let alert = UIAlertController(title: "Демо", message: "Модель подарка недоступна.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            parent.present(alert, animated: true)
+            return
+        }
+        let subject: GiftViewScreen.Subject
+        switch preview.tile.gift {
+        case let .unique(value): subject = .uniqueGift(value, nil)
+        case .generic: subject = .profileGift(context.account.peerId, preview.tile)
+        }
+        let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+        let title: String
+        if let amount = preview.amountText {
+            let verb = preview.isSelf ? strings.Gift_View_BuyFor : "Отправить за"
+            title = preview.sufficient ? verb + "  " + amount : "Недостаточно · " + amount
+        } else {
+            title = "Нет демо-цены"
+        }
+        let screen = GiftViewScreen(context: context, subject: subject, customAction: .init(title: title, action: {}))
+        screen.localPurchase = preview
+        parent.push(screen)
+    }
+
 
     public enum Subject: Equatable {
         case message(EngineMessage)

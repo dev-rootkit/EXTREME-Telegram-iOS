@@ -1,3 +1,5 @@
+import LocalProfileVisuals
+import PeerInfoVisualMediaPaneNode
 import Foundation
 import AVFoundation
 import CoreImage
@@ -425,6 +427,164 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         case customEncoding
         case encryption
         case encryptionAndCustomEncoding
+    }
+
+    private var demoObserver: NSObjectProtocol?
+    private var demoPanel: ExtremeDemoCards?
+    private let demoViewer = LocalProfileGiftViewer()
+    private var hiddenDemoCard: UUID?
+
+    private var demoPeer: EnginePeer.Id? {
+        guard case let .peer(peer) = self.chatLocation, peer.namespace == Namespaces.Peer.CloudUser,
+              self.chatLocation.threadId == nil, case nil = self.chatPresentationInterfaceState.subject else { return nil }
+        return peer
+    }
+
+    private var demoAccount: Int64 { self.context.account.peerId.id._internalGetInt64Value() }
+
+    // Only the accessory reserves space. No insertion into chat history, drafts or outgoing queues.
+    private func layoutDemoCards(size: CGSize, bottom: CGFloat, top: CGFloat) -> CGFloat {
+        let room = size.height - bottom - top
+        guard self.ownsBackgroundNode, case .standard(.default) = self.chatPresentationInterfaceState.mode,
+              self.containerNode == nil, self.chatPresentationInterfaceState.search == nil,
+              self.chatPresentationInterfaceState.historyFilter == nil,
+              self.chatPresentationInterfaceState.interfaceState.selectionState == nil,
+              let peer = self.demoPeer, room >= 372, size.width >= 268 else {
+            self.demoPanel?.isHidden = true
+            return 0
+        }
+        let cards = ExtremeLocalProfile.load(self.demoAccount).cards(for: peer.id._internalGetInt64Value())
+        guard let latest = cards.first?.id, self.hiddenDemoCard != latest else {
+            self.demoPanel?.removeFromSuperview()
+            self.demoPanel = nil
+            return 0
+        }
+        let panel: ExtremeDemoCards
+        if let current = self.demoPanel {
+            panel = current
+        } else {
+            panel = ExtremeDemoCards(frame: .zero)
+            let host = self.contentContainerNode.contentNode.view
+            if self.navigateButtons.view.superview === host {
+                host.insertSubview(panel, belowSubview: self.navigateButtons.view)
+            } else {
+                host.addSubview(panel)
+            }
+            self.demoPanel = panel
+        }
+        let height = min(304, room - 104)
+        let width = min(254, size.width - 56)
+        panel.frame = CGRect(x: floor((size.width - width) / 2), y: size.height - bottom - height - 5, width: width, height: height)
+        panel.isHidden = false
+        panel.bind(context: self.context, cards: cards, own: peer == self.context.account.peerId)
+        panel.onClose = { [weak self] in
+            self?.hiddenDemoCard = latest
+            self?.updateLayoutInternal(transition: .immediate)
+        }
+        panel.onView = { [weak self] card in
+            guard let self, self.demoPeer == peer else { return }
+            self.demoViewer.openCard(card, context: self.context, peer: peer, from: self.controller)
+        }
+        return height + 10
+    }
+
+    private func demoCommands(for peer: EnginePeer.Id) -> [ExtremeRow] {
+        let profile = ExtremeLocalProfile.load(self.demoAccount)
+        var rows: [ExtremeRow] = []
+        if peer != self.context.account.peerId && profile.enabled {
+            if !profile.items.isEmpty || profile.demoBalancesEnabled {
+                rows.append(self.extremeCommand("gift.fill", .systemPurple, "Send a Gift", "Демо · Без отправки") { [weak self] in
+                    self?.showDemoGifts(peer)
+                })
+            }
+            if profile.activeGram != nil {
+                rows.append(self.extremeCommand("diamond.fill", .systemBlue, "GRAM", "Демо · Без перевода") { [weak self] in
+                    self?.showDemoGram(peer)
+                })
+            }
+        }
+        let count = profile.cards(for: peer.id._internalGetInt64Value()).count
+        if count > 0 {
+            rows.append(self.extremeCommand("rectangle.stack", .systemTeal, "Показать карточки · \(count)", "Только на этом устройстве") { [weak self] in
+                self?.hiddenDemoCard = nil
+                self?.updateLayoutInternal(transition: .immediate)
+            })
+            rows.append(self.extremeCommand("trash", .systemRed, "Очистить демо-карточки") { [weak self] in
+                guard let self else { return }
+                let alert = UIAlertController(title: "Очистить карточки в этом чате?", message: "Коллекция, демо-балансы и сообщения останутся без изменений.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                alert.addAction(UIAlertAction(title: "Очистить", style: .destructive) { [weak self] _ in
+                    guard let self, self.demoPeer == peer else { return }
+                    var current = ExtremeLocalProfile.load(self.demoAccount)
+                    current.hideCards(for: peer.id._internalGetInt64Value())
+                    current.save(self.demoAccount)
+                })
+                self.presentEXTREMEController(alert)
+            })
+        }
+        return rows
+    }
+
+    private func showDemoGifts(_ peer: EnginePeer.Id) {
+        let panel = ExtremePanelController(style: .insetGrouped)
+        panel.title = "Send a Gift · Демо"
+        let profile = ExtremeLocalProfile.load(self.demoAccount)
+        var groups: [ExtremeGroup] = []
+        if profile.demoBalancesEnabled {
+            let catalog = self.extremeCommand("gift.fill", .systemPurple, "Каталог подарков", "Демо-баланс") { [weak self] in
+                guard let self, LocalGiftPreview.active(context: self.context, peer: peer) else { return }
+                let screen = self.context.sharedContext.makeGiftOptionsController(context: self.context, peerId: peer, premiumOptions: [], hasBirthday: false, completion: nil)
+                self.controller?.push(screen)
+            }
+            groups.append(ExtremeGroup("Подарки", [catalog]))
+        }
+        if !profile.items.isEmpty {
+            let items = profile.ordered.map { [self] item -> ExtremeRow in
+                let name = item.title + (item.regularPrice == nil ? " #\(item.number)" : "")
+                return self.extremeCommand("gift", .systemIndigo, name, "Переместить в этот чат") { [weak self] in
+                    self?.confirmDemoGift(item.id, name: name, peer: peer)
+                }
+            }
+            groups.append(ExtremeGroup("Из локальной коллекции", items, note: "Собеседник ничего не получит. Карточка будет видна только здесь."))
+        }
+        panel.groups = groups
+        self.presentEXTREMEController(panel.sheet(dark: self.chatPresentationInterfaceState.theme.overallDarkAppearance))
+    }
+
+    private func confirmDemoGift(_ id: UUID, name: String, peer: EnginePeer.Id) {
+        let alert = UIAlertController(title: name, message: "Убрать подарок из локальной коллекции и показать его только в этом чате? Собеседник ничего не получит.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Переместить", style: .default) { [weak self] _ in
+            guard let self, self.demoPeer == peer else { return }
+            var profile = ExtremeLocalProfile.load(self.demoAccount)
+            do {
+                try profile.simulateGiftTransfer(id, peer: peer.id._internalGetInt64Value(), date: Int32(clamping: Int64(Date().timeIntervalSince1970)))
+                profile.save(self.demoAccount)
+            } catch {
+                self.presentEXTREMENotice("Подарок недоступен. Проверьте локальную коллекцию.")
+            }
+        })
+        self.presentEXTREMEController(alert)
+    }
+
+    private func showDemoGram(_ peer: EnginePeer.Id) {
+        let alert = UIAlertController(title: "GRAM · Демо", message: "Изменится только демо-баланс. Карточку увидите только вы.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Сумма в GRAM"
+            field.keyboardType = .decimalPad
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Показать в чате", style: .default) { [weak self, weak alert] _ in
+            guard let self, self.demoPeer == peer, let input = alert?.textFields?.first?.text else { return }
+            var profile = ExtremeLocalProfile.load(self.demoAccount)
+            do {
+                try profile.simulateGram(input, peer: peer.id._internalGetInt64Value(), date: Int32(clamping: Int64(Date().timeIntervalSince1970)))
+                profile.save(self.demoAccount)
+            } catch {
+                self.presentEXTREMENotice("Проверьте сумму и остаток демо-баланса GRAM.")
+            }
+        })
+        self.presentEXTREMEController(alert)
     }
 
     // Only the single-text route owns this token. A peer-wide failure or a
@@ -895,7 +1055,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 self?.sendExtremeSavedTest()
             }, at: 0)
         }
-        panel.groups = [
+        var groups: [ExtremeGroup] = []
+        if let peer = self.demoPeer {
+            let rows = self.demoCommands(for: peer)
+            if !rows.isEmpty { groups.append(ExtremeGroup("Демо · Только на этом устройстве", rows)) }
+        }
+        panel.groups = groups + [
             ExtremeGroup("Диагностика", diagnostics),
             ExtremeGroup("Режим сообщения", modes, note: testing ? "Test Mode · До 1024 байт. Только этот iPhone прочитает сообщение. После доставки включится N." : "Для E и E+CE сначала сверьте отпечатки с собеседником."),
             ExtremeGroup("Этот чат", [pairing, keys]),
@@ -2750,6 +2915,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     deinit {
+        if let demoObserver { NotificationCenter.default.removeObserver(demoObserver) }
         self.extremeDelivery.dispose()
         self.extremeFailure.dispose()
         self.companionSettingsDisposable?.dispose()
@@ -2763,6 +2929,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     override func didLoad() {
         super.didLoad()
+        self.demoObserver = NotificationCenter.default.addObserver(forName: ExtremeLocalProfile.changed, object: nil, queue: .main) { [weak self] note in
+            guard let self, (note.object as? NSNumber)?.int64Value == self.demoAccount else { return }
+            self.updateLayoutInternal(transition: .immediate)
+        }
         
         if self.ownsBackgroundNode {
             let wallpaper: UIView = self.backgroundNode.view
@@ -4375,11 +4545,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             overlayNavigationBar.updateLayout(size: barFrame.size, transition: transition)
         }
         
+        let demoHeight = self.layoutDemoCards(size: contentBounds.size, bottom: containerInsets.bottom + contentBottomInset, top: containerInsets.top)
+        contentBottomInset += demoHeight
         var listInsets = UIEdgeInsets(top: containerInsets.bottom + contentBottomInset, left: containerInsets.right, bottom: containerInsets.top, right: containerInsets.left)
-        let listScrollIndicatorInsets = UIEdgeInsets(top: containerInsets.bottom + inputPanelsHeight, left: containerInsets.right, bottom: containerInsets.top, right: containerInsets.left)
+        let listScrollIndicatorInsets = UIEdgeInsets(top: containerInsets.bottom + inputPanelsHeight + demoHeight, left: containerInsets.right, bottom: containerInsets.top, right: containerInsets.left)
         
         var childContentInsets: UIEdgeInsets = containerInsets
-        childContentInsets.bottom += inputPanelsHeight
+        childContentInsets.bottom += inputPanelsHeight + demoHeight
         
         if case .standard = self.chatPresentationInterfaceState.mode {
             listInsets.left += layout.safeInsets.left
@@ -4413,7 +4585,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         
         var emptyNodeInsets = insets
-        emptyNodeInsets.bottom += inputPanelsHeight
+        emptyNodeInsets.bottom += inputPanelsHeight + demoHeight
         self.validEmptyNodeLayout = (contentBounds.size, emptyNodeInsets, listInsets.left, listInsets.right)
         if let emptyNode = self.emptyNode, let emptyType = self.emptyType {
             let mappedType: ChatEmptyNode.Subject.EmptyType
@@ -6351,6 +6523,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let panel = self.demoPanel, !panel.isHidden, let hit = panel.hitTest(self.view.convert(point, to: panel), with: event) {
+            return hit
+        }
         switch self.chatPresentationInterfaceState.mode {
         case .standard(.previewing):
             if let subject = self.controller?.subject, case let .messageOptions(_, _, info) = subject, case .reply = info {
